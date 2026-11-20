@@ -124,26 +124,31 @@
 
                 <div class="dashboard-overall__details">
                     <ul class="dashboard-overall__legend">
-                        <li>
-                            <span class="dashboard-overall__swatch dashboard-overall__swatch--met" aria-hidden="true"></span>
-                            <span>Memenuhi</span>
-                            <strong>{{ $stats['met_items'] }}</strong>
-                        </li>
-                        <li>
-                            <span class="dashboard-overall__swatch dashboard-overall__swatch--not-met" aria-hidden="true"></span>
-                            <span>Belum memenuhi</span>
-                            <strong>{{ $stats['not_met_items'] }}</strong>
-                        </li>
-                        <li>
-                            <span class="dashboard-overall__swatch dashboard-overall__swatch--not-applicable" aria-hidden="true"></span>
-                            <span>Tidak berlaku</span>
-                            <strong>{{ $stats['not_applicable_items'] }}</strong>
-                        </li>
-                        <li>
-                            <span class="dashboard-overall__swatch dashboard-overall__swatch--pending" aria-hidden="true"></span>
-                            <span>Menunggu penilaian</span>
-                            <strong>{{ $stats['pending_items'] }}</strong>
-                        </li>
+                        @foreach ([
+                            ['key' => 'met', 'label' => 'Memenuhi', 'count' => $stats['met_items'], 'percentage' => $stats['met_percentage'], 'companies' => $statusCompanies['met']],
+                            ['key' => 'not-met', 'label' => 'Belum memenuhi', 'count' => $stats['not_met_items'], 'percentage' => $stats['not_met_percentage'], 'companies' => $statusCompanies['not_met']],
+                            ['key' => 'not-applicable', 'label' => 'Tidak berlaku', 'count' => $stats['not_applicable_items'], 'percentage' => $stats['not_applicable_percentage'], 'companies' => $statusCompanies['not_applicable']],
+                            ['key' => 'pending', 'label' => 'Menunggu penilaian', 'count' => $stats['pending_items'], 'percentage' => $stats['pending_percentage'], 'companies' => $statusCompanies['pending']],
+                        ] as $status)
+                            <li data-status="{{ $status['key'] }}">
+                                <span class="dashboard-overall__swatch dashboard-overall__swatch--{{ $status['key'] }}" aria-hidden="true"></span>
+                                <span>{{ $status['label'] }}</span>
+                                <strong>{{ $status['count'] }}</strong>
+                                <span class="dashboard-overall__percentage">{{ number_format($status['percentage'], 1) }}%</span>
+                                <details class="dashboard-overall__companies">
+                                    <summary>Perusahaan ({{ $status['companies']->count() }})</summary>
+                                    @if ($status['companies']->isNotEmpty())
+                                        <ul>
+                                            @foreach ($status['companies'] as $companyName)
+                                                <li>{{ $companyName }}</li>
+                                            @endforeach
+                                        </ul>
+                                    @else
+                                        <p>Belum ada perusahaan pada status ini.</p>
+                                    @endif
+                                </details>
+                            </li>
+                        @endforeach
                     </ul>
                     <p class="dashboard-overall__summary">{{ $stats['completed_items'] }} dari {{ $stats['total_items'] }} indikator telah dinilai</p>
                 </div>
