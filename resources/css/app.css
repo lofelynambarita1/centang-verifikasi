@@ -100,6 +100,7 @@ img, svg { vertical-align: middle; }
     color: #cdd5f0;
     font-weight: 600;
     font-size: 14.5px;
+    text-transform: uppercase;
     transition: background .15s, color .15s;
 }
 .app-nav__link svg { width: 20px; height: 20px; flex-shrink: 0; opacity: .85; }
@@ -202,6 +203,7 @@ img, svg { vertical-align: middle; }
     letter-spacing: -.06em;
     line-height: 1;
     color: #1f2937;
+    text-transform: uppercase;
 }
 .app-topbar__actions {
     display: flex;
@@ -1298,6 +1300,7 @@ img, svg { vertical-align: middle; }
     font-size: 15px;
     transition: border-color .15s, box-shadow .15s;
 }
+.field select { text-transform: uppercase; }
 .field textarea { min-height: 100px; resize: vertical; }
 .field input:focus, .field textarea:focus, .field select:focus {
     outline: 3px solid rgba(49, 76, 154, .18);
