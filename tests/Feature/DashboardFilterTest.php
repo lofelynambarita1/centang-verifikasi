@@ -83,30 +83,51 @@ class DashboardFilterTest extends TestCase
     public function test_dashboard_shows_overall_indicator_status_in_a_donut_chart(): void
     {
         $user = User::factory()->create(['role' => 'admin']);
-        $company = Company::factory()->create();
-        $audit = $company->audits()->create(['title' => 'Audit Status', 'status' => 'in_progress']);
-        $statuses = array_merge(
-            array_fill(0, 4, 'compliant'),
-            ['non_compliant', 'not_applicable'],
-            array_fill(0, 401, 'pending'),
-        );
-        $audit->items()->createMany(
-            collect($statuses)
-                ->map(fn (string $status, int $index): array => [
-                    'title' => 'Indikator '.$index,
-                    'sort_order' => $index,
-                    'status' => $status,
-                ])
-                ->all(),
-        );
+        $metCompany = Company::factory()->create(['name' => 'PT Sawit Memenuhi']);
+        $metAudit = $metCompany->audits()->create(['title' => 'Audit Memenuhi', 'status' => 'in_progress']);
+        $notMetCompany = Company::factory()->create(['name' => 'PT Sawit Belum Memenuhi']);
+        $notMetAudit = $notMetCompany->audits()->create(['title' => 'Audit Belum Memenuhi', 'status' => 'in_progress']);
+        $pendingCompany = Company::factory()->create(['name' => 'PT Sawit Menunggu']);
+        $pendingAudit = $pendingCompany->audits()->create(['title' => 'Audit Menunggu', 'status' => 'in_progress']);
 
-        $this->actingAs($user)
+        foreach ([
+            [$metAudit, 'compliant', 4],
+            [$notMetAudit, 'non_compliant', 2],
+            [$pendingAudit, 'pending', 401],
+        ] as [$audit, $status, $count]) {
+            $audit->items()->createMany(
+                collect(array_fill(0, $count, $status))
+                    ->map(fn (string $itemStatus, int $index): array => [
+                        'title' => 'Indikator '.$index,
+                        'sort_order' => $index,
+                        'status' => $itemStatus,
+                    ])
+                    ->all(),
+            );
+        }
+
+        $response = $this->actingAs($user)
             ->get(route('dashboard'))
             ->assertSee('Status Seluruh Indikator')
             ->assertSee('dashboard-overall__chart', false)
             ->assertSee('<strong>1%</strong>', false)
-            ->assertSee('Diagram lingkaran status indikator: Memenuhi 4, Belum memenuhi 1, Tidak berlaku 1, Menunggu penilaian 401')
-            ->assertSee('6 dari 407 indikator telah dinilai');
+            ->assertSee('Diagram lingkaran status indikator: Memenuhi 4, Belum memenuhi 2, Tidak berlaku 0, Menunggu penilaian 401')
+            ->assertSee('6 dari 407 indikator telah dinilai')
+            ->assertSee('1.0%')
+            ->assertSee('0.5%')
+            ->assertSee('0.0%')
+            ->assertSee('98.5%');
+
+        $response->assertSeeInOrder([
+            'data-status="met"',
+            'PT Sawit Memenuhi',
+            'data-status="not-met"',
+            'PT Sawit Belum Memenuhi',
+            'data-status="not-applicable"',
+            'Belum ada perusahaan pada status ini.',
+            'data-status="pending"',
+            'PT Sawit Menunggu',
+        ], false);
     }
 
     public function test_dashboard_shows_zero_percent_when_there_are_no_indicators(): void

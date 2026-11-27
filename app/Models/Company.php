@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\CompanyFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -25,5 +26,24 @@ class Company extends Model
     public function latestAudit(): HasOne
     {
         return $this->hasOne(Audit::class)->latestOfMany();
+    }
+
+    public function certificationProcesses(): HasMany
+    {
+        return $this->hasMany(CertificationProcess::class);
+    }
+
+    public function canManageCertificationProcess(User $user): bool
+    {
+        return $user->isAdmin()
+            || $user->canManageAssignments();
+    }
+
+    public function canViewAssignedCertificationProgress(User $user): bool
+    {
+        return $this->canManageCertificationProcess($user)
+            || ($user->isAuditor() && $this->audits()
+                ->whereHas('assignees', fn (Builder $query) => $query->whereKey($user->getKey()))
+                ->exists());
     }
 }

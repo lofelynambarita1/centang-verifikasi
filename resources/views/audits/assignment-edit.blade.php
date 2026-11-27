@@ -39,7 +39,9 @@
         ];
 
         $savedMemberIds = $audit->members->where('project_role', \App\Enums\ProjectRole::Auditor)->pluck('user_id')->all();
-        $selectedMemberIds = old('team_members', $savedMemberIds);
+        $selectedMemberIds = collect(old('team_members', $savedMemberIds))
+            ->map(fn ($userId): int => (int) $userId)
+            ->all();
         $currentLeadId = (int) old('lead_auditor_id', $audit->leadMember?->user_id);
     @endphp
 
@@ -48,7 +50,7 @@
             <div>
                 <span class="assignment-panel__eyebrow">Pengaturan proyek</span>
                 <h2 id="assignment-panel-title">Atur tim dan penanggung jawab prinsip</h2>
-                <p>Tentukan satu Lead Auditor, pilih anggota tim audit, lalu tetapkan penanggung jawab untuk Prinsip ISPO 1–7. Daftar auditor pada penugasan prinsip akan mengikuti pilihan tim di atas.</p>
+                <p>Tentukan satu Lead Auditor, pilih auditor anggota tim, lalu tetapkan penanggung jawab untuk Prinsip ISPO 1–7. Lead Auditor otomatis menjadi bagian dari tim dan tidak perlu dipilih kembali.</p>
             </div>
             <span class="role-badge role-badge--lead_audit">Admin / Lead audit</span>
         </div>
@@ -84,30 +86,35 @@
                 <legend id="project-team-legend">
                     <strong><span>02</span> Tim Auditor Proyek</strong>
                 </legend>
-                <p style="margin-top: 0.25rem; margin-bottom: 1rem; font-size: 0.875rem; color: var(--text-muted, #64748b);">
-                    Pilih auditor yang ditugaskan ke dalam tim proyek ini. Hanya user yang dipilih ke dalam tim proyek inilah yang terdaftar di AuditProjectMember dan dapat ditugaskan pada Prinsip 1–7.
+                <p class="assignment-row__description">
+                    Lead Auditor yang dipilih pada bagian 01 otomatis masuk ke tim. Centang hanya auditor tambahan yang akan ditugaskan pada Prinsip 1–7.
                     @if (auth()->user()->isAdmin())
-                        Atur deadline tiap anggota untuk memantau ketepatan waktu pengerjaan.
+                        Atur deadline setiap anggota, termasuk Lead Auditor, untuk memantau ketepatan waktu pengerjaan.
                     @endif
                 </p>
                 <div class="assignment-users" id="teamSelectionGrid">
                     @forelse ($availableAuditors as $auditor)
                         @php
                             $isMember = in_array($auditor->id, $selectedMemberIds, true);
+                            $isSelectedLead = $currentLeadId === $auditor->id;
                             $projectMember = $audit->members->firstWhere('user_id', $auditor->id);
                         @endphp
-                        <div class="assignment-member-card">
-                            <label class="check-control" id="team-label-{{ $auditor->id }}">
+                        <div class="assignment-member-card {{ $isSelectedLead ? 'assignment-member-card--lead' : '' }}">
+                            <label class="check-control {{ $isSelectedLead ? 'check-control--auto-lead' : '' }}" id="team-label-{{ $auditor->id }}">
                                 <input type="checkbox"
-                                       name="team_members[]"
+                                       @if (! $isSelectedLead) name="team_members[]" @endif
                                        value="{{ $auditor->id }}"
-                                       @checked($isMember)
+                                       @checked($isMember && ! $isSelectedLead)
+                                       @disabled($isSelectedLead)
                                        class="js-team-checkbox"
                                        data-auditor-id="{{ $auditor->id }}"
                                        data-auditor-name="{{ $auditor->name }}"
                                 >
                                 <span>{{ $auditor->name }}</span>
                                 <small>{{ $auditor->email }}</small>
+                                <small class="assignment-member-card__automatic-lead" @if (! $isSelectedLead) hidden @endif>
+                                    Lead Auditor otomatis masuk tim
+                                </small>
                             </label>
                             @if (auth()->user()->isAdmin())
                                 <div class="field assignment-member-card__deadline">
@@ -136,7 +143,7 @@
                 <div>
                     <h3>Penugasan Prinsip ISPO</h3>
                     <p>
-                        Tetapkan satu penanggung jawab untuk setiap prinsip. Pilihan auditor berasal dari Lead Auditor dan anggota tim yang dipilih di atas.
+                        Tetapkan satu penanggung jawab untuk setiap prinsip. Pilihan mencakup Lead Auditor otomatis dan auditor anggota yang dipilih di atas.
                     </p>
                 </div>
             </div>
@@ -229,6 +236,22 @@
                     selectedTeamIds.add(leadId);
                 }
                 teamCheckboxes.forEach(function (cb) {
+                    const isLead = cb.value === leadId;
+                    const card = cb.closest('.assignment-member-card');
+                    const label = cb.closest('.check-control');
+                    const automaticLeadNote = label.querySelector('.assignment-member-card__automatic-lead');
+
+                    cb.disabled = isLead;
+                    if (isLead) {
+                        cb.checked = false;
+                        cb.removeAttribute('name');
+                    } else {
+                        cb.name = 'team_members[]';
+                    }
+                    card.classList.toggle('assignment-member-card--lead', isLead);
+                    label.classList.toggle('check-control--auto-lead', isLead);
+                    automaticLeadNote.hidden = !isLead;
+
                     if (cb.checked) {
                         selectedTeamIds.add(cb.value);
                     }

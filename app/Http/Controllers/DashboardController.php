@@ -78,11 +78,28 @@ class DashboardController extends Controller
         $notMetItems = $items->where('status', 'non_compliant')->count();
         $notApplicableItems = $items->where('status', 'not_applicable')->count();
         $pendingItems = $items->where('status', 'pending')->count();
+        $statusCompanies = collect([
+            'met' => 'compliant',
+            'not_met' => 'non_compliant',
+            'not_applicable' => 'not_applicable',
+            'pending' => 'pending',
+        ])->mapWithKeys(function (string $status, string $key) use ($audits, $dashboardProgress): array {
+            $companies = $audits
+                ->filter(fn (Audit $audit): bool => $dashboardProgress[$audit->id]['items']
+                    ->contains(fn (AuditItem $item): bool => $item->status === $status))
+                ->unique('company_id')
+                ->sortBy(fn (Audit $audit): string => $audit->company->name)
+                ->map(fn (Audit $audit): string => $audit->company->name)
+                ->values();
+
+            return [$key => $companies];
+        });
 
         return view('welcome', [
             'companies' => $companies,
             'activeAudits' => $activeAudits,
             'dashboardProgress' => $dashboardProgress,
+            'statusCompanies' => $statusCompanies,
             'canViewAllProgress' => $canViewAllProgress,
             'filters' => [
                 'search' => $search,
@@ -98,6 +115,10 @@ class DashboardController extends Controller
                 'completed_items' => $verifiedItems,
                 'total_items' => $totalItems,
                 'completion_percentage' => $totalItems > 0 ? round($verifiedItems / $totalItems * 100) : 0,
+                'met_percentage' => $totalItems > 0 ? round($metItems / $totalItems * 100, 1) : 0,
+                'not_met_percentage' => $totalItems > 0 ? round($notMetItems / $totalItems * 100, 1) : 0,
+                'not_applicable_percentage' => $totalItems > 0 ? round($notApplicableItems / $totalItems * 100, 1) : 0,
+                'pending_percentage' => $totalItems > 0 ? round($pendingItems / $totalItems * 100, 1) : 0,
                 'pending_items' => $pendingItems,
                 'not_applicable_items' => $notApplicableItems,
                 'met_items' => $metItems,

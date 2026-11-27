@@ -47,6 +47,7 @@ class AuditTeamAssignmentWorkflowTest extends TestCase
             ->assertSee('Lead Auditor Proyek')
             ->assertSee('Tim Auditor Proyek')
             ->assertSee('Budi Lead')
+            ->assertSee('Lead Auditor otomatis masuk tim')
             ->assertSee('Ani Auditor')
             ->assertSee('Citra Auditor')
             ->assertSee('name="member_deadlines['.$lead->id.']"', false)
@@ -56,6 +57,15 @@ class AuditTeamAssignmentWorkflowTest extends TestCase
             ->assertDontSee('name="team_members[]" value="'.$admin->id.'"', false)
             ->assertDontSee('name="team_members[]" value="'.$otherAdmin->id.'"', false)
             ->assertDontSee('value="'.$admin->id.'" data-name="'.$admin->name.'"', false);
+
+        $content = $response->getContent();
+        $leadSelectionFound = preg_match('/<label class="[^"]*check-control--auto-lead[^"]*" id="team-label-'.$lead->id.'">(.*?)<\/label>/s', $content, $leadSelection);
+        $auditorSelectionFound = preg_match('/<label class="[^"]*" id="team-label-'.$auditor1->id.'">(.*?)<\/label>/s', $content, $auditorSelection);
+
+        $this->assertSame(1, $leadSelectionFound);
+        $this->assertSame(1, $auditorSelectionFound);
+        $this->assertStringNotContainsString('name="team_members[]"', $leadSelection[1]);
+        $this->assertStringContainsString('name="team_members[]"', $auditorSelection[1]);
     }
 
     public function test_principles_checklist_only_displays_project_team_members(): void
@@ -189,6 +199,31 @@ class AuditTeamAssignmentWorkflowTest extends TestCase
             'audit_id' => $audit->id,
             'user_id' => $lead->id,
             'principle_number' => 3,
+        ]);
+    }
+
+    public function test_selected_lead_cannot_be_submitted_again_as_a_team_member(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $lead = User::factory()->create(['role' => 'auditor']);
+        $audit = Company::factory()->create()->audits()->create(['title' => 'Audit Tanpa Duplikasi Lead']);
+
+        $this->actingAs($admin)
+            ->put(route('audits.assignments.update', $audit), [
+                'lead_auditor_id' => $lead->id,
+                'team_members_present' => '1',
+                'team_members' => [$lead->id],
+                'assignments' => [
+                    ['principle' => 1, 'user_id' => $lead->id],
+                ],
+            ])
+            ->assertSessionHasErrors([
+                'team_members' => 'Lead Auditor otomatis menjadi bagian tim dan tidak perlu dipilih ulang.',
+            ]);
+
+        $this->assertDatabaseMissing('audit_project_members', [
+            'audit_id' => $audit->id,
+            'user_id' => $lead->id,
         ]);
     }
 

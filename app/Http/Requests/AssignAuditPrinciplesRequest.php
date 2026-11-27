@@ -57,6 +57,25 @@ class AssignAuditPrinciplesRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                $teamMembers = $this->input('team_members', []);
+                $leadAuditorId = $this->input('lead_auditor_id');
+
+                if (
+                    is_array($teamMembers)
+                    && is_scalar($leadAuditorId)
+                    && is_numeric($leadAuditorId)
+                    && collect($teamMembers)->contains(
+                        fn ($userId): bool => is_scalar($userId)
+                            && is_numeric($userId)
+                            && (int) $userId === (int) $leadAuditorId,
+                    )
+                ) {
+                    $validator->errors()->add(
+                        'team_members',
+                        'Lead Auditor otomatis menjadi bagian tim dan tidak perlu dipilih ulang.',
+                    );
+                }
+
                 $assignments = $this->input('assignments', []);
 
                 if (! is_array($assignments)) {
@@ -80,8 +99,6 @@ class AssignAuditPrinciplesRequest extends FormRequest
                 if ($principles->duplicates()->isNotEmpty()) {
                     $validator->errors()->add('assignments', 'Setiap prinsip hanya boleh memiliki satu penanggung jawab.');
                 }
-
-                $teamMembers = $this->input('team_members', []);
 
                 if (! is_array($teamMembers)) {
                     return;
