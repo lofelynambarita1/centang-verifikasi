@@ -213,7 +213,7 @@ class AuditNotificationsTest extends TestCase
 
     public function test_result_edits_and_deletions_notify_every_user(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $admin = User::factory()->create(['role' => 'admin']);
         $lead = User::factory()->create(['role' => 'lead_audit']);
@@ -227,6 +227,16 @@ class AuditNotificationsTest extends TestCase
         $this->actingAs($auditor)->post(route('audit-items.evidence', $item), [
             'evidence' => UploadedFile::fake()->image('bukti.jpg'),
         ])->assertRedirect();
+
+        $evidencePath = $item->fresh()->evidence_path;
+        Storage::disk('local')->assertExists($evidencePath);
+        $this->assertDatabaseHas('audit_items', [
+            'id' => $item->id,
+            'evidence_path' => $evidencePath,
+        ]);
+        $this->get(route('audit-items.evidence.show', $item))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/jpeg');
 
         Notification::assertSentTo([$admin, $lead, $auditor], AuditSystemNotification::class, function (AuditSystemNotification $notification): bool {
             return $notification->event === 'audit_evidence_uploaded';

@@ -43,9 +43,12 @@ Route::middleware('auth')->group(function (): void {
         Route::get('audits/{audit}', [AuditController::class, 'show'])->name('audits.show');
         Route::put('audit-items/{auditItem}', [AuditController::class, 'updateItem'])->name('audit-items.update');
         Route::post('audit-items/{auditItem}/evidence', [AuditController::class, 'storeEvidence'])->name('audit-items.evidence');
+        Route::get('audit-items/{auditItem}/evidence', [AuditController::class, 'showItemEvidence'])->name('audit-items.evidence.show');
         Route::post('audit-items/{auditItem}/hasil', [AuditController::class, 'storeHasil'])->name('audit-items.hasil.store');
         Route::put('audit-hasils/{auditHasil}', [AuditController::class, 'updateHasil'])->name('audit-hasils.update');
         Route::delete('audit-hasils/{auditHasil}', [AuditController::class, 'destroyHasil'])->name('audit-hasils.destroy');
+        Route::get('audit-hasils/{auditHasil}/evidence', [AuditController::class, 'showHasilEvidence'])->name('audit-hasils.evidence');
+        Route::delete('audit-hasil-evidence/{auditHasilEvidence}', [AuditController::class, 'destroyHasilEvidence'])->name('audit-hasil-evidence.destroy');
         Route::get('audits/{audit}/report', [AuditController::class, 'report'])->name('audits.report');
         Route::get('audits/{audit}/pdf', [AuditController::class, 'pdf'])->name('audits.pdf');
         Route::get('audits/{audit}/download', [AuditController::class, 'download'])->name('audits.download');

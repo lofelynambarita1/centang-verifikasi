@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             RoleSeeder::class,
             DefaultUserSeeder::class,
+            HilirPrinsipSeeder::class,
         ]);
 
         User::firstOrCreate(

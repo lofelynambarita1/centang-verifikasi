@@ -649,7 +649,7 @@ class AuditWorkflowTest extends TestCase
 
     public function test_audit_pdf_ignores_overly_large_image_evidence_to_avoid_timeout(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $company = Company::factory()->create();
         $audit = $company->audits()->create(['title' => 'Audit pdf large evidence']);
@@ -661,8 +661,8 @@ class AuditWorkflowTest extends TestCase
         ]);
 
         $file = UploadedFile::fake()->image('bukti-large.jpg', 2000, 2000);
-        $path = $file->store('audit-evidence', 'public');
-        $fullPath = Storage::disk('public')->path($path);
+        $path = $file->store('audit-evidence', 'local');
+        $fullPath = Storage::disk('local')->path($path);
         file_put_contents($fullPath, str_repeat('A', 3 * 1024 * 1024));
 
         $item->hasils()->create([
@@ -676,6 +676,56 @@ class AuditWorkflowTest extends TestCase
         $response->assertOk();
         $this->assertStringContainsString('application/pdf', (string) $response->headers->get('content-type'));
         $this->assertStringNotContainsString('data:image', (string) $response->getContent());
+    }
+
+    public function test_audit_pdf_embeds_available_evidence_images_and_skips_missing_files(): void
+    {
+        Storage::fake('local');
+
+        $company = Company::factory()->create();
+        $audit = $company->audits()->create(['title' => 'Audit PDF dengan bukti']);
+        $item = $audit->items()->create([
+            'title' => '1.1.1 Izin lokasi dan KKPR',
+            'sort_order' => 1,
+            'status' => 'compliant',
+        ]);
+        $baselineResponse = $this->get(route('audits.pdf', $audit))->assertOk();
+        $baselineImageCount = substr_count((string) $baselineResponse->getContent(), '/Subtype /Image');
+
+        $imagePath = UploadedFile::fake()->image('bukti-prinsip.png')->store('audit-evidence', 'local');
+        $item->hasils()->createMany([
+            [
+                'content' => 'Foto bukti yang tersedia.',
+                'evidence_path' => $imagePath,
+                'sort_order' => 0,
+            ],
+            [
+                'content' => 'Foto bukti yang sudah hilang.',
+                'evidence_path' => 'audit-evidence/tidak-ditemukan.png',
+                'sort_order' => 1,
+            ],
+        ]);
+
+        $response = $this->get(route('audits.pdf', $audit))->assertOk();
+
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertGreaterThan(
+            $baselineImageCount,
+            substr_count((string) $response->getContent(), '/Subtype /Image'),
+        );
+
+        $hasil = $item->hasils()->where('sort_order', 0)->firstOrFail();
+        $imageFullPath = Storage::disk('local')->path($imagePath);
+        $html = view('audits.pdf', [
+            'audit' => $audit->fresh(['company', 'leadMember.user']),
+            'items' => collect([$item->fresh(['hasils'])]),
+            'isIspoChecklist' => false,
+            'principles' => collect(),
+            'evidenceImages' => ['hasil-'.$hasil->id => $imageFullPath],
+        ])->render();
+
+        $this->assertStringContainsString('<img src="'.$imageFullPath.'" alt="Bukti audit"', $html);
+        $this->assertStringNotContainsString('Bukti: '.basename($imagePath), $html);
     }
 
     public function test_audit_download_returns_one_docx_file_for_all_principles(): void
@@ -720,7 +770,7 @@ class AuditWorkflowTest extends TestCase
 
     public function test_store_hasil_audit_adds_a_result_with_evidence_and_keeps_the_draft(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $company = Company::factory()->create();
         $audit = $company->audits()->create(['title' => 'Audit hasil']);
@@ -740,11 +790,56 @@ class AuditWorkflowTest extends TestCase
         ])->assertStatus(302);
 
         $hasil = $item->hasils()->firstOrFail();
+        $this->post(route('audit-items.hasil.store', $item), [
+            'content' => 'Foto pendukung tambahan.',
+            'evidence' => UploadedFile::fake()->image('bukti-tambahan.png'),
+        ])->assertStatus(302);
+        $hasilTambahan = $item->hasils()->where('sort_order', 1)->firstOrFail();
 
         $this->assertSame('Dokumen izin lengkap dan sesuai.', $hasil->content);
-        Storage::disk('public')->assertExists($hasil->evidence_path);
-        $this->assertSame(1, $item->hasils()->count());
+        Storage::disk('local')->assertExists($hasil->evidence_path);
+        Storage::disk('local')->assertExists($hasilTambahan->evidence_path);
+        $this->assertDatabaseHas('audit_hasils', [
+            'id' => $hasil->id,
+            'audit_item_id' => $item->id,
+            'evidence_path' => $hasil->evidence_path,
+        ]);
+        $evidenceResponse = $this->get(route('audit-hasils.evidence', $hasil));
+
+        $evidenceResponse
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/jpeg');
+        $this->assertStringContainsString('private', $evidenceResponse->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-store', $evidenceResponse->headers->get('Cache-Control'));
+        $this->assertSame(2, $item->hasils()->count());
         $this->assertSame('in_progress', $audit->fresh()->status);
+    }
+
+    public function test_evidence_preview_serves_legacy_files_only_to_report_authorized_users(): void
+    {
+        Storage::fake('public');
+
+        $company = Company::factory()->create();
+        $audit = $company->audits()->create(['title' => 'Audit evidence privat']);
+        $item = $audit->items()->create(['title' => '1.1.1 Izin lokasi', 'sort_order' => 1]);
+        $hasil = $item->hasils()->create([
+            'content' => 'Bukti lama.',
+            'evidence_path' => 'audit-evidence/bukti-lama.jpg',
+            'sort_order' => 0,
+        ]);
+        Storage::disk('public')->put(
+            $hasil->evidence_path,
+            UploadedFile::fake()->image('bukti-lama.jpg')->getContent(),
+        );
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->get(route('audit-hasils.evidence', $hasil))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/jpeg');
+
+        $this->actingAs(User::factory()->create(['role' => 'auditor']))
+            ->get(route('audit-hasils.evidence', $hasil))
+            ->assertForbidden();
     }
 
     public function test_update_and_delete_hasil_audit(): void
@@ -773,7 +868,7 @@ class AuditWorkflowTest extends TestCase
 
     public function test_report_shows_every_hasil_audit_entry_and_evidence(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $company = Company::factory()->create();
         $audit = $company->audits()->create(['title' => 'Audit laporan hasil']);
@@ -783,13 +878,30 @@ class AuditWorkflowTest extends TestCase
             'evidence_path' => 'audit-evidence/bukti-1.jpg',
             'sort_order' => 0,
         ]);
+        $missingEvidence = $item->hasils()->create([
+            'content' => 'Bukti lama yang tidak ditemukan.',
+            'evidence_path' => 'audit-evidence/bukti-tidak-ada.jpg',
+            'sort_order' => 1,
+        ]);
 
-        Storage::disk('public')->put('audit-evidence/bukti-1.jpg', 'fake-image-content');
+        Storage::disk('local')->put(
+            'audit-evidence/bukti-1.jpg',
+            UploadedFile::fake()->image('bukti-1.jpg')->getContent(),
+        );
+
+        $evidenceUrl = route('audit-hasils.evidence', $item->hasils()->firstOrFail());
 
         $this->get(route('audits.report', $audit))
             ->assertOk()
             ->assertSee('Hasil audit lapangan lengkap.')
-            ->assertSee('src="'.Storage::disk('public')->url('audit-evidence/bukti-1.jpg').'"', false);
+            ->assertSee('src="'.$evidenceUrl.'"', false)
+            ->assertSee('Bukti tidak tersedia: bukti-tidak-ada.jpg');
+
+        $this->get(route('audits.show', $audit))
+            ->assertOk()
+            ->assertSee('src="'.$evidenceUrl.'"', false)
+            ->assertSee('Bukti tidak tersedia')
+            ->assertDontSee(route('audit-hasils.evidence', $missingEvidence), false);
     }
 
     public function test_report_contains_audit_identity_team_assignments_and_findings(): void

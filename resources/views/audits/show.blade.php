@@ -218,7 +218,7 @@
 
     <section class="checklist-block" aria-label="Prinsip verifikasi">
         @php
-            $principleTitles = [
+            $principleTitles = $audit->isHilir() ? \App\Support\HilirChecklist::principles() : [
                 1 => 'KEPATUHAN TERHADAP PERATURAN PERUNDANG-UNDANGAN',
                 2 => 'PENERAPAN PRAKTEK PERKEBUNAN YANG BAIK',
                 3 => 'PENGELOLAAN LINGKUNGAN HIDUP, SUMBER DAYA ALAM, DAN KEANEKARAGAMAN HAYATI',
@@ -235,7 +235,7 @@
         </div>
 
         @php
-            $criteriaMap = config('ispo.criteria', []);
+            $criteriaMap = $audit->isHilir() ? \App\Support\HilirChecklist::criteria() : config('ispo.criteria', []);
             $previousCriteria = null;
         @endphp
 
@@ -244,7 +244,7 @@
                 preg_match('/^(\d+\.\d+\.\d+)\s*(.*)$/s', $item->title, $indicatorParts);
                 $indicatorCode = $indicatorParts[1] ?? $loop->iteration;
                 $indicatorTitle = $indicatorParts[2] ?? $item->title;
-                $criteriaCode = $isIspoChecklist ? \App\Support\IspoChecklist::criteriaCode($item->title) : null;
+                $criteriaCode = $isIspoChecklist ? ($audit->isHilir() ? \App\Support\HilirChecklist::criteriaCode($item->title) : \App\Support\IspoChecklist::criteriaCode($item->title)) : null;
                 $criteriaInfo = $criteriaCode ? ($criteriaMap[$criteriaCode] ?? null) : null;
                 $statusLabel = $item->status === 'compliant' ? 'Memenuhi' : ($item->status === 'non_compliant' ? 'Tidak memenuhi' : ($item->status === 'not_applicable' ? 'NA' : 'Belum diperiksa'));
                 $statusClass = $item->status === 'compliant' ? 'chip--done' : ($item->status === 'non_compliant' ? 'chip--red' : ($item->status === 'not_applicable' ? 'chip--todo' : 'chip--todo'));
@@ -294,29 +294,46 @@
                                 @forelse ($item->hasils as $hasil)
                                     <div class="hasil-card">
                                         @if ($canEditItem)
-                                            <form method="POST" action="{{ route('audit-hasils.update', $hasil) }}" enctype="multipart/form-data" class="hasil-form">
+                                            <form method="POST" action="{{ route('audit-hasils.update', $hasil) }}" enctype="multipart/form-data" class="hasil-form" data-async-evidence-form>
                                                 @csrf
                                                 @method('PUT')
                                                 <input type="hidden" name="page" value="{{ $currentPage }}">
                                                 <textarea class="note-box" name="content" rows="2" placeholder="Tulis hasil audit...">{{ old('content', $hasil->content) }}</textarea>
                                                 <div class="hasil-actions">
-                                                    <label class="hasil-file">Ganti bukti
-                                                        <input type="file" name="evidence" accept=".pdf,.jpg,.jpeg,.png">
+                                                    <label class="hasil-file upload-control">Tambah bukti
+                                                        <input type="file" name="evidence[]" accept=".pdf,.jpg,.jpeg,.png" multiple>
+                                                        <span>Pilih file</span>
                                                     </label>
                                                     @if ($hasil->evidence_path)
                                                         @php
-                                                            $evidenceUrl = Storage::disk('public')->url($hasil->evidence_path);
+                                                            $evidenceUrl = $evidenceUrls['hasil-'.$hasil->id] ?? null;
                                                             $evidenceExt = strtolower(pathinfo($hasil->evidence_path, PATHINFO_EXTENSION));
                                                             $isImageEvidence = in_array($evidenceExt, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
                                                         @endphp
 
-                                                        @if ($isImageEvidence)
-                                                            <a class="evidence-preview-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">
-                                                                <img class="evidence-thumbnail" src="{{ $evidenceUrl }}" alt="Bukti audit">
-                                                            </a>
+                                                        @if ($evidenceUrl)
+                                                            @if ($isImageEvidence)
+                                                                <div class="evidence-preview-wrap">
+                                                                    <a class="evidence-preview-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">
+                                                                        <img class="evidence-thumbnail" src="{{ $evidenceUrl }}" alt="Bukti audit">
+                                                                    </a>
+                                                                    <button class="evidence-remove" type="button" data-remove-evidence aria-label="Hapus bukti">×</button>
+                                                                </div>
+                                                            @endif
+                                                            <a class="hasil-evidence-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">Lihat bukti</a>
+                                                        @else
+                                                            <span class="hasil-evidence-link">Bukti tidak tersedia</span>
                                                         @endif
+                                                        <div class="evidence-gallery" data-evidence-gallery>
+                                                            @foreach ($hasil->evidences as $extraEvidence)
+                                                                @php $extraEvidenceUrl = route('audit-hasils.evidence', $hasil).'?file='.$extraEvidence->id; @endphp
+                                                                <div class="evidence-preview-wrap">
+                                                                    <a class="evidence-preview-link" href="{{ $extraEvidenceUrl }}" target="_blank" rel="noreferrer"><img class="evidence-thumbnail" src="{{ $extraEvidenceUrl }}" alt="Bukti audit"></a>
+                                                                    <button class="evidence-remove" type="button" data-delete-evidence="{{ route('audit-hasil-evidence.destroy', $extraEvidence) }}" aria-label="Hapus bukti">×</button>
+                                                                </div>
+                                                            @endforeach
+                                                        </div>
 
-                                                        <a class="hasil-evidence-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">Lihat bukti</a>
                                                     @endif
                                                     <button class="save-btn" type="submit">Simpan</button>
                                                 </div>
@@ -331,35 +348,57 @@
                                             <p>{{ $hasil->content ?: 'Tidak ada catatan hasil audit.' }}</p>
                                             @if ($hasil->evidence_path)
                                                 @php
-                                                    $evidenceUrl = Storage::disk('public')->url($hasil->evidence_path);
+                                                    $evidenceUrl = $evidenceUrls['hasil-'.$hasil->id] ?? null;
                                                     $evidenceExt = strtolower(pathinfo($hasil->evidence_path, PATHINFO_EXTENSION));
                                                     $isImageEvidence = in_array($evidenceExt, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
                                                 @endphp
-                                                @if ($isImageEvidence)
-                                                    <a class="evidence-preview-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">
-                                                        <img class="evidence-thumbnail" src="{{ $evidenceUrl }}" alt="Bukti audit">
-                                                    </a>
+                                                @if ($evidenceUrl)
+                                                    @if ($isImageEvidence)
+                                                        <a class="evidence-preview-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">
+                                                            <img class="evidence-thumbnail" src="{{ $evidenceUrl }}" alt="Bukti audit">
+                                                        </a>
+                                                    @endif
+                                                    <a class="hasil-evidence-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">Lihat bukti</a>
+                                                @else
+                                                    <span class="hasil-evidence-link">Bukti tidak tersedia</span>
                                                 @endif
-                                                <a class="hasil-evidence-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">Lihat bukti</a>
                                             @endif
                                         @endif
                                     </div>
                                 @empty
                                     <p class="hasil-empty">Belum ada hasil audit. Tekan "Tambah hasil audit" untuk menambahkan.</p>
                                 @endforelse
+                                @if ($item->evidence_path && ! $item->hasils->contains('evidence_path', $item->evidence_path))
+                                    @php
+                                        $itemEvidenceUrl = $evidenceUrls['item-'.$item->id] ?? null;
+                                        $itemEvidenceExt = strtolower(pathinfo($item->evidence_path, PATHINFO_EXTENSION));
+                                        $itemEvidenceIsImage = in_array($itemEvidenceExt, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
+                                    @endphp
+                                    @if ($itemEvidenceUrl)
+                                        @if ($itemEvidenceIsImage)
+                                            <a class="evidence-preview-link" href="{{ $itemEvidenceUrl }}" target="_blank" rel="noreferrer">
+                                                <img class="evidence-thumbnail" src="{{ $itemEvidenceUrl }}" alt="Bukti audit">
+                                            </a>
+                                        @endif
+                                        <a class="hasil-evidence-link" href="{{ $itemEvidenceUrl }}" target="_blank" rel="noreferrer">Lihat bukti</a>
+                                    @else
+                                        <span class="hasil-evidence-link">Bukti tidak tersedia</span>
+                                    @endif
+                                @endif
                             </div>
 
                             @if ($canEditItem)
                                 <details class="hasil-add">
                                     <summary>Tambah hasil audit</summary>
                                     <div class="add-form">
-                                        <form method="POST" action="{{ route('audit-items.hasil.store', $item) }}" enctype="multipart/form-data" class="hasil-form">
+                                        <form method="POST" action="{{ route('audit-items.hasil.store', $item) }}" enctype="multipart/form-data" class="hasil-form" data-async-evidence-form data-hasil-list>
                                             @csrf
                                             <input type="hidden" name="page" value="{{ $currentPage }}">
                                             <textarea class="note-box" name="content" rows="2" placeholder="Tulis hasil audit atau temuan baru..."></textarea>
                                             <div class="hasil-actions">
-                                                <label class="hasil-file">Bukti (opsional)
-                                                    <input type="file" name="evidence" accept=".pdf,.jpg,.jpeg,.png">
+                                                <label class="hasil-file upload-control">Tambah bukti (opsional)
+                                                    <input type="file" name="evidence[]" accept=".pdf,.jpg,.jpeg,.png" multiple>
+                                                    <span>Pilih file</span>
                                                 </label>
                                                 <button class="save-btn" type="submit">Tambah</button>
                                             </div>
@@ -372,7 +411,7 @@
                 </div>
 
                 @if ($canEditItem && $canUpdateChecklist)
-                    <form method="POST" action="{{ route('audit-items.update', $item) }}" class="item-status-form">
+                    <form method="POST" action="{{ route('audit-items.update', $item) }}" class="item-status-form" data-async-submit>
                         @csrf
                         @method('PUT')
                         <input type="hidden" name="page" value="{{ $currentPage }}">

@@ -152,15 +152,35 @@
                                             @php
                                                 $evidenceExt = strtolower(pathinfo($hasil->evidence_path, PATHINFO_EXTENSION));
                                                 $imageEvidence = in_array($evidenceExt, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
+                                                $evidenceUrl = $evidenceUrls['hasil-'.$hasil->id] ?? null;
                                             @endphp
-                                            @if ($imageEvidence)
-                                                <img class="hasil-evidence-image" src="{{ Storage::disk('public')->url($hasil->evidence_path) }}" alt="Bukti audit" style="display:block; max-width:220px; max-height:160px; margin-top:8px; border:1px solid #dfe5ee; border-radius:8px;" />
+                                            @if ($evidenceUrl)
+                                                @if ($imageEvidence)
+                                                    <img class="hasil-evidence-image" src="{{ $evidenceUrl }}" alt="Bukti audit" style="display:block; max-width:220px; max-height:160px; margin-top:8px; border:1px solid #dfe5ee; border-radius:8px;" />
+                                                @endif
+                                                <a class="hasil-bukti" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">Bukti: {{ basename($hasil->evidence_path) }}</a>
+                                            @else
+                                                <p>Bukti tidak tersedia: {{ basename($hasil->evidence_path) }}</p>
                                             @endif
-                                            <a class="hasil-bukti" href="{{ Storage::disk('public')->url($hasil->evidence_path) }}" target="_blank" rel="noreferrer">Bukti: {{ basename($hasil->evidence_path) }}</a>
                                         @endif
                                     @empty
                                         <p>-</p>
                                     @endforelse
+                                    @if ($item->evidence_path && ! $item->hasils->contains('evidence_path', $item->evidence_path))
+                                        @php
+                                            $itemEvidenceExt = strtolower(pathinfo($item->evidence_path, PATHINFO_EXTENSION));
+                                            $itemEvidenceIsImage = in_array($itemEvidenceExt, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
+                                            $itemEvidenceUrl = $evidenceUrls['item-'.$item->id] ?? null;
+                                        @endphp
+                                        @if ($itemEvidenceUrl)
+                                            @if ($itemEvidenceIsImage)
+                                                <img class="hasil-evidence-image" src="{{ $itemEvidenceUrl }}" alt="Bukti audit" style="display:block; max-width:220px; max-height:160px; margin-top:8px; border:1px solid #dfe5ee; border-radius:8px;" />
+                                            @endif
+                                            <a class="hasil-bukti" href="{{ $itemEvidenceUrl }}" target="_blank" rel="noreferrer">Bukti: {{ basename($item->evidence_path) }}</a>
+                                        @else
+                                            <p>Bukti tidak tersedia: {{ basename($item->evidence_path) }}</p>
+                                        @endif
+                                    @endif
                                 </div>
                             </div>
                             <div class="record-row">

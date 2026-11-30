@@ -64,8 +64,8 @@
             'not_applicable' => 'NA',
             'pending' => 'Belum diperiksa',
         ];
-        $principleTitles = config('ispo.principles', []);
-        $criteriaMap = config('ispo.criteria', []);
+        $principleTitles = $audit->isHilir() ? \App\Support\HilirChecklist::principles() : config('ispo.principles', []);
+        $criteriaMap = $audit->isHilir() ? \App\Support\HilirChecklist::criteria() : config('ispo.criteria', []);
         $logoPath = public_path('images/logo-gis-kop.jpg');
         $logoContents = is_file($logoPath) ? file_get_contents($logoPath) : false;
         $logoDataUri = $logoContents !== false
@@ -94,7 +94,7 @@
         </div>
     @endif
 
-    <h1 class="title">LAPORAN VERIFIKASI HASIL ISPO</h1>
+    <h1 class="title">{{ $audit->isHilir() ? 'LAPORAN VERIFIKASI HASIL USAHA BIOENERGI KELAPA SAWIT' : 'LAPORAN VERIFIKASI HASIL ISPO' }}</h1>
     <div class="auditee">({{ strtoupper($audit->company->name) }})</div>
 
     <div class="facts-wrapper">
@@ -126,7 +126,7 @@
     <p>@if (filled($audit->summary_notes))
         {!! nl2br(e($audit->summary_notes)) !!}
     @else
-        Dalam kegiatan penilaian/ audit ISPO Tahap 2 ini ditemukan beberapa ketidaksesuaian yang terkait dengan persyaratan yang ditetapkan oleh aturan ISPO dalam Peraturan Menteri Pertanian Nomor 33 Tahun 2025 tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia terhadap Usaha Perkebunan Kelapa Sawit. Ketidaksesuaian tersebut dicatat dalam daftar untuk perbaikan, dan kemudian saat ini pihak {{ $audit->company->name ?: 'perusahaan' }} telah melakukan tindakan perbaikan untuk pemenuhan ketidaksesuaian tersebut seluruhnya.
+        Dalam kegiatan penilaian/ audit ISPO Tahap 2 ini ditemukan beberapa ketidaksesuaian yang terkait dengan persyaratan yang ditetapkan oleh {{ $audit->isHilir() ? 'Peraturan Menteri Energi Dan Sumber Daya Mineral Republik Indonesia Nomor 3 Tahun 2026 Tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia Terhadap Usaha Bioenergi Kelapa Sawit' : 'Peraturan Menteri Pertanian Nomor 33 Tahun 2025 tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia terhadap Usaha Perkebunan Kelapa Sawit' }}. Ketidaksesuaian tersebut dicatat dalam daftar untuk perbaikan, dan kemudian saat ini pihak {{ $audit->company->name ?: 'perusahaan' }} telah melakukan tindakan perbaikan untuk pemenuhan ketidaksesuaian tersebut seluruhnya.
     @endif</p>
     <div class="results-page">
         @if ($logoDataUri)
@@ -169,7 +169,7 @@
                             preg_match('/^(\d+\.\d+\.\d+)\s*(.*)$/s', $item->title, $parts);
                             $code = $parts[1] ?? $loop->iteration;
                             $indicatorTitle = $parts[2] ?? $item->title;
-                            $criteriaCode = \App\Support\IspoChecklist::criteriaCode($item->title);
+                            $criteriaCode = $audit->isHilir() ? \App\Support\HilirChecklist::criteriaCode($item->title) : \App\Support\IspoChecklist::criteriaCode($item->title);
                             $criteriaInfo = $criteriaCode ? ($criteriaMap[$criteriaCode] ?? null) : null;
                             $parameters = preg_split('/\r\n|\r|\n/', trim((string) $item->description)) ?: [];
                             $parameters = array_values(array_filter(array_map(
@@ -215,13 +215,44 @@
                             <td>
                                 <strong><u>Hasil Audit:</u></strong>
                                 @forelse ($item->hasils as $hasil)
-                                    <div>{{ $hasil->content ?: '(tanpa keterangan)' }}</div>
-                                    @if ($hasil->evidence_path)
-                                        <div>Bukti: {{ basename($hasil->evidence_path) }}</div>
-                                    @endif
+                                    @php
+                                        $hasilEvidencePaths = $evidenceImages['hasil-'.$hasil->id] ?? [];
+                                        $hasilEvidencePaths = is_string($hasilEvidencePaths) ? [$hasilEvidencePaths] : $hasilEvidencePaths;
+                                    @endphp
+                                    <div style="display:block; page-break-inside:avoid; margin-bottom:10px;">
+                                        <div style="display:block; margin-bottom:4px;">{{ $hasil->content ?: '(tanpa keterangan)' }}</div>
+                                        @if ($hasil->evidence_path || $hasil->evidences->isNotEmpty())
+                                            <div style="display:block; margin-top:4px; margin-bottom:10px;">
+                                                @foreach ($hasilEvidencePaths as $evidenceImage)
+                                                    @if (is_string($evidenceImage) && file_exists($evidenceImage))
+                                                        <img src="{{ $evidenceImage }}" alt="Bukti audit" style="display:inline-block; width:150px; height:105px; object-fit:cover; border:1px solid #ccc; margin-right:6px; margin-bottom:6px; vertical-align:top;">
+                                                    @endif
+                                                @endforeach
+                                            </div>
+                                            @if ($hasilEvidencePaths === [] && $hasil->evidence_path && ! in_array(strtolower(pathinfo($hasil->evidence_path, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'gif', 'webp'], true))
+                                                <div>Bukti: {{ basename($hasil->evidence_path) }}</div>
+                                            @endif
+                                        @endif
+                                    </div>
                                 @empty
                                     <div>{{ $item->note ?: '-' }}</div>
                                 @endforelse
+                                @if ($item->evidence_path && ! $item->hasils->contains('evidence_path', $item->evidence_path))
+                                    @php
+                                        $itemEvidencePaths = $evidenceImages['item-'.$item->id] ?? [];
+                                        $itemEvidencePaths = is_string($itemEvidencePaths) ? [$itemEvidencePaths] : $itemEvidencePaths;
+                                    @endphp
+                                    <div style="display:block; margin-top:6px; margin-bottom:10px; line-height:0;">
+                                        @foreach ($itemEvidencePaths as $itemEvidenceImage)
+                                            @if (file_exists($itemEvidenceImage))
+                                                <img src="{{ $itemEvidenceImage }}" alt="Bukti audit" style="width:150px; height:105px; object-fit:cover; border:1px solid #ccc; margin-right:6px; margin-bottom:6px; vertical-align:top;">
+                                            @endif
+                                        @endforeach
+                                    </div>
+                                    @if ($itemEvidencePaths === [])
+                                        <div>Bukti: {{ basename($item->evidence_path) }}</div>
+                                    @endif
+                                @endif
                                 <div><strong><u>Status :</u></strong> <strong>{{ $statusLabels[$item->status] ?? 'Belum diperiksa' }}</strong></div>
                             </td>
                         </tr>

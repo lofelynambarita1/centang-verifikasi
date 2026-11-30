@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AuditHasil extends Model
 {
@@ -12,5 +13,10 @@ class AuditHasil extends Model
     public function auditItem(): BelongsTo
     {
         return $this->belongsTo(AuditItem::class);
+    }
+
+    public function evidences(): HasMany
+    {
+        return $this->hasMany(AuditHasilEvidence::class);
     }
 }

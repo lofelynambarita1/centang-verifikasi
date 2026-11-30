@@ -18,7 +18,7 @@ class Audit extends Model
     use HasFactory;
 
     protected $fillable = [
-        'company_id', 'title', 'status', 'auditor_name', 'due_date', 'start_date', 'end_date', 'scope', 'summary_notes', 'completed_at',
+        'company_id', 'title', 'status', 'auditor_name', 'due_date', 'start_date', 'end_date', 'scope', 'ruang_lingkup', 'summary_notes', 'completed_at',
     ];
 
     protected function casts(): array
@@ -148,5 +148,10 @@ class Audit extends Model
         return $user->isAdmin()
             || $this->userIsMember($user)
             || $this->assignees()->whereKey($user->getKey())->exists();
+    }
+
+    public function isHilir(): bool
+    {
+        return $this->ruang_lingkup === 'hilir';
     }
 }
