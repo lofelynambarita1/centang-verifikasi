@@ -9,7 +9,6 @@ use App\Notifications\AuditSystemNotification;
 use App\Support\NotificationDispatcher;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
 
 class UserController extends Controller
 {
@@ -26,9 +25,16 @@ class UserController extends Controller
         return view('users.create');
     }
 
-    public function store(StoreUserRequest $request): RedirectResponse
+    public function store(StoreUserRequest $request, NotificationDispatcher $notifications): RedirectResponse
     {
-        User::create($request->safe()->except('password_confirmation'));
+        $user = User::create($request->safe()->except('password_confirmation'));
+        $notifications->broadcast(new AuditSystemNotification(
+            'user_created',
+            'Pengguna baru ditambahkan',
+            "{$request->user()->name} menambahkan pengguna {$user->name}.",
+            route('notifications.index', [], false),
+            sendMail: false,
+        ));
 
         return redirect()->route('users.index')->with('success', 'Pengguna berhasil ditambahkan.');
     }
@@ -51,45 +57,57 @@ class UserController extends Controller
         $user->update($data);
 
         if ($hasRoleRequest) {
-            $notifications->send([$user], new AuditSystemNotification(
+            $notifications->broadcast(new AuditSystemNotification(
                 'role_approved',
-                'Akun disetujui',
-                'Master Admin telah mengaktifkan akun Anda dengan role '.str_replace('_', ' ', ucfirst($user->role)).'.',
-                route('dashboard', [], false),
+                'Permintaan role disetujui',
+                "Admin {$request->user()->name} menyetujui permintaan role {$user->name} menjadi ".str_replace('_', ' ', ucfirst($user->role)).'.',
+                route('notifications.index', [], false),
+                sendMail: false,
+            ));
+        } else {
+            $notifications->broadcast(new AuditSystemNotification(
+                'user_updated',
+                'Data pengguna diperbarui',
+                "{$request->user()->name} memperbarui data pengguna {$user->name}.",
+                route('notifications.index', [], false),
+                sendMail: false,
             ));
         }
 
         return redirect()->route('users.index')->with('success', 'Data pengguna diperbarui.');
     }
 
-    public function approveRoleRequest(
-        Request $request,
-        User $user,
-        NotificationDispatcher $notifications,
-    ): RedirectResponse {
+    public function approveRoleRequest(User $user, NotificationDispatcher $notifications): RedirectResponse
+    {
         abort_if($user->requested_role === null, 422, 'Tidak ada permintaan role yang perlu disetujui.');
 
-        $validated = $request->validate([
-            'role' => ['required', 'in:admin,lead_audit,auditor'],
-        ]);
+        $requestedRole = $user->requested_role;
+        $user->update(['role' => $requestedRole, 'requested_role' => null]);
 
-        $user->update(['role' => $validated['role'], 'requested_role' => null]);
-
-        $notifications->send([$user], new AuditSystemNotification(
+        $notifications->broadcast(new AuditSystemNotification(
             'role_approved',
-            'Akun disetujui',
-            'Master Admin telah menyetujui akun Anda dengan role '.str_replace('_', ' ', ucfirst($validated['role'])).'.',
-            route('dashboard', [], false),
+            'Permintaan role disetujui',
+            'Admin '.auth()->user()->name." menyetujui permintaan role {$user->name} menjadi ".str_replace('_', ' ', ucfirst($requestedRole)).'.',
+            route('notifications.index', [], false),
+            sendMail: false,
         ));
 
-        return redirect()->route('users.index')->with('success', 'Akun berhasil disetujui dan role telah ditetapkan.');
+        return redirect()->route('users.index')->with('success', 'Permintaan role berhasil disetujui.');
     }
 
-    public function destroy(User $user): RedirectResponse
+    public function destroy(User $user, NotificationDispatcher $notifications): RedirectResponse
     {
         abort_if($user->is(auth()->user()), 422, 'Akun yang sedang digunakan tidak dapat dihapus.');
 
+        $userName = $user->name;
         $user->delete();
+        $notifications->broadcast(new AuditSystemNotification(
+            'user_deleted',
+            'Pengguna dihapus',
+            auth()->user()->name." menghapus akun pengguna {$userName}.",
+            route('notifications.index', [], false),
+            sendMail: false,
+        ));
 
         return redirect()->route('users.index')->with('success', 'Pengguna dihapus.');
     }

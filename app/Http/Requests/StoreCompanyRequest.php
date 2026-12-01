@@ -12,7 +12,7 @@ class StoreCompanyRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return true;
+        return $this->user()?->isAdmin() ?? false;
     }
 
     /**
@@ -26,13 +26,10 @@ class StoreCompanyRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'industry' => ['nullable', 'string', 'max:255'],
             'address' => ['nullable', 'string', 'max:500'],
-            'land_area' => ['nullable', 'string', 'max:255'],
+            'client_year' => ['nullable', 'integer', 'between:1900,'.now()->year],
+            'land_area' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'contact_name' => ['nullable', 'string', 'max:255'],
             'contact_email' => ['nullable', 'email', 'max:255'],
-            'auditor_name' => ['nullable', 'string', 'max:500'],
-            'due_date' => ['nullable', 'date'],
-            'report_summary_paragraph_one' => ['nullable', 'string', 'max:10000'],
-            'report_summary_paragraph_two' => ['nullable', 'string', 'max:10000'],
         ];
     }
 }

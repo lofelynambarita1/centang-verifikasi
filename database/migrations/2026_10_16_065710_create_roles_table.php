@@ -11,8 +11,12 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('companies', function (Blueprint $table) {
-            $table->string('land_area')->nullable()->after('address');
+        Schema::create('roles', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name')->unique()->index();
+            $table->string('label');
+            $table->text('description')->nullable();
+            $table->timestamps();
         });
     }
 
@@ -21,8 +25,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('companies', function (Blueprint $table) {
-            $table->dropColumn('land_area');
-        });
+        Schema::dropIfExists('roles');
     }
 };

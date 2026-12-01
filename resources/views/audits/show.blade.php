@@ -24,15 +24,15 @@
         <a class="btn btn--outline" href="{{ route('companies.index') }}">Perusahaan</a>
         <a class="btn btn--outline" href="{{ route('companies.edit', $audit->company) }}">Edit data</a>
 
-        @if ($isAuditManager)
+        @if ($canDownloadReport)
             <div class="menu-split" data-menu>
                 <button class="btn btn--outline menu-split__trigger menu-split__trigger--plain" type="button" aria-expanded="false" aria-controls="audit-export-menu">
                     Cetak laporan
                 </button>
                 <div class="menu-split__panel" id="audit-export-menu" role="menu" aria-label="Export laporan">
                     <a class="menu-split__item" href="{{ route('audits.report', $audit) }}" role="menuitem">Cetak laporan</a>
-                    <a class="menu-split__item" href="{{ route('audits.download', $audit) }}" role="menuitem">Download Word</a>
-                    <a class="menu-split__item menu-split__item--primary" href="{{ route('audits.pdf', $audit) }}" role="menuitem">Download PDF</a>
+                    <a class="menu-split__item" href="{{ route('audits.pdf', $audit) }}" target="_blank" rel="noopener noreferrer" role="menuitem">Preview PDF</a>
+                    <a class="menu-split__item menu-split__item--primary" href="{{ route('audits.pdf', ['audit' => $audit, 'download' => 1]) }}" role="menuitem">Unduh Laporan PDF</a>
                 </div>
             </div>
         @endif
@@ -104,37 +104,105 @@
                 <div class="hero__sub">{{ $audit->title ?: 'Audit Verifikasi ISPO' }}</div>
             </div>
         </div>
-        <div class="hero__body">
-            <div class="meta-row"><span>Nama perusahaan</span><b>{{ $audit->company->name }}</b></div>
-            <div class="meta-row"><span>Alamat</span><b>{{ $audit->company->address ?: 'Belum diisi' }}</b></div>
-            <div class="meta-row"><span>Bidang usaha</span><b>{{ $audit->company->industry ?: 'Belum diisi' }}</b></div>
-            <div class="meta-row"><span>Auditor</span><b>{{ $audit->auditorNamesText() ?: 'Belum ditentukan' }}</b></div>
-            <div class="meta-row"><span>Tanggal audit</span><b>{{ $audit->due_date?->translatedFormat('d F Y') ?: '-' }}</b></div>
-            <div class="meta-row"><span>Status audit</span><b>{{ $audit->status === 'completed' ? 'Selesai' : ($audit->status === 'in_progress' ? 'Sedang diverifikasi' : 'Belum mulai') }}</b></div>
+        <div class="hero__body audit-identity">
+            <div class="meta-row"><span>Nama Perusahaan</span><b>:</b><strong>{{ $audit->company->name ?: '-' }}</strong></div>
+            <div class="meta-row"><span>Alamat Perusahaan</span><b>:</b><strong>{{ $audit->company->address ?: '-' }}</strong></div>
+            <div class="meta-row"><span>Luasan Lahan</span><b>:</b><strong>{{ $audit->company->land_area !== null ? number_format((float) $audit->company->land_area, 2, ',', '.') . ' Ha' : '-' }}</strong></div>
+            <div class="meta-row"><span>Auditor</span><b>:</b>
+                <div>
+                    <div><strong>Lead Auditor:</strong> {{ $audit->leadMember?->user?->name ?? $audit->auditor_name ?? '-' }}</div>
+                    @if ($teamAuditorNames->isNotEmpty())
+                        <div><strong>Tim Auditor:</strong> {{ $teamAuditorNames->join(', ') }}</div>
+                    @endif
+                </div>
+            </div>
+            <div class="meta-row"><span>Tanggal Audit</span><b>:</b><strong>{{ $audit->start_date && $audit->end_date
+                ? ($audit->start_date->locale('id')->translatedFormat('d F Y').' – '.$audit->end_date->locale('id')->translatedFormat('d F Y'))
+                : ($audit->due_date?->locale('id')->translatedFormat('d F Y') ?: '-') }}</strong></div>
         </div>
     </section>
 
-    <section class="audit-summary" aria-label="{{ $isAuditManager ? 'Progres verifikasi keseluruhan' : 'Progres prinsip yang ditugaskan' }}">
+    <section class="audit-summary" aria-label="{{ $canViewAllProgress ? 'Progres verifikasi keseluruhan' : 'Progres prinsip yang ditugaskan' }}">
         <div class="summary-head">
-            <strong>{{ $isAuditManager ? 'Progres verifikasi keseluruhan' : 'Progres prinsip yang ditugaskan' }}</strong>
+            <strong>{{ $canViewAllProgress ? 'Progres verifikasi keseluruhan' : 'Progres prinsip yang ditugaskan' }}</strong>
             <div class="summary-metric">
-                <span>{{ $verifiedItems }} / {{ $totalItems }} indikator terisi</span>
-                <strong>{{ $progress }}%</strong>
+                <span>{{ $progressSummary['verified'] }} / {{ $progressSummary['total'] }} indikator terisi</span>
+                <strong>{{ $progressSummary['percentage'] }}%</strong>
             </div>
         </div>
         <div class="progress progress--lg">
             <div class="progress__track">
-                <div class="progress__bar" style="width: {{ $progress }}%"></div>
+                <div class="progress__bar" style="width: {{ $progressSummary['percentage'] }}%"></div>
             </div>
         </div>
         <div class="summary-foot">
-            <span>Memenuhi: {{ $compliant }}</span>
+            <span>Memenuhi: {{ $progressSummary['compliant'] }}</span>
             <span> · </span>
-            <span>Tidak memenuhi: {{ $nonCompliant }}</span>
+            <span>Tidak memenuhi: {{ $progressSummary['non_compliant'] }}</span>
             <span> · </span>
-            <span>NA: {{ $na }}</span>
+            <span>NA: {{ $progressSummary['not_applicable'] }}</span>
+            <span> · </span>
+            <span>Menunggu penilaian: {{ $progressSummary['pending'] }}</span>
         </div>
     </section>
+
+    @can('update-audit-summary', $audit)
+        <section class="hero" aria-labelledby="audit-summary-notes-heading">
+            <div class="hero__head">
+                <div>
+                    <div class="hero__title" id="audit-summary-notes-heading">Ringkasan Penilaian Lead Auditor</div>
+                    <div class="hero__sub">Catatan ini akan ditampilkan pada laporan audit dan PDF.</div>
+                </div>
+            </div>
+            <div class="hero__body">
+                <form class="field--wide" method="POST" action="{{ route('audits.summary.update', $audit) }}">
+                    @csrf
+                    @method('PUT')
+                    <div class="field">
+                        <label for="summary_notes">Ringkasan Penilaian</label>
+                        <textarea class="note-box" id="summary_notes" name="summary_notes" rows="6" maxlength="10000" placeholder="Dalam kegiatan penilaian/ audit ISPO ini ditemukan beberapa ketidaksesuaian yang terkait dengan persyaratan yang ditetapkan oleh aturan ISPO dalam Peraturan Menteri Pertanian Nomor 33 Tahun 2025 tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia terhadap Usaha Perkebunan Kelapa Sawit...">{{ old('summary_notes', $audit->summary_notes) }}</textarea>
+                        @error('summary_notes')
+                            <span class="form-error" role="alert">{{ $message }}</span>
+                        @enderror
+                    </div>
+                    <div class="hasil-actions">
+                        <button class="btn btn--primary" type="submit">Simpan Ringkasan</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+    @endcan
+
+    @if ($isIspoChecklist && $principleProgress !== [])
+        <section class="audit-principle-progress" aria-label="Progres verifikasi per prinsip">
+            <div class="audit-principle-progress__heading">
+                <h2>{{ $canViewAllProgress ? 'Progres semua prinsip' : 'Progres prinsip yang ditugaskan' }}</h2>
+                <p>{{ $canViewAllProgress ? 'Persentase penilaian untuk seluruh prinsip audit.' : 'Persentase hanya untuk prinsip yang menjadi tanggung jawab Anda.' }}</p>
+            </div>
+            <div class="audit-principle-progress__grid">
+                @foreach ($principleProgress as $principle)
+                    <article class="audit-principle-progress__item" data-principle="{{ $principle['principle'] }}">
+                        <div class="audit-principle-progress__label">
+                            <strong>Prinsip {{ $principle['principle'] }}</strong>
+                            <span>{{ $principle['percentage'] }}%</span>
+                        </div>
+                        <div
+                            class="audit-principle-progress__track"
+                            role="progressbar"
+                            aria-label="Progres Prinsip {{ $principle['principle'] }}"
+                            aria-valuenow="{{ $principle['percentage'] }}"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                            aria-valuetext="{{ $principle['verified'] }} dari {{ $principle['total'] }} indikator selesai"
+                        >
+                            <span style="width: {{ $principle['percentage'] }}%"></span>
+                        </div>
+                        <span class="audit-principle-progress__count">{{ $principle['verified'] }} / {{ $principle['total'] }} indikator selesai</span>
+                    </article>
+                @endforeach
+            </div>
+        </section>
+    @endif
 
     <div class="tabs" role="navigation" aria-label="Pilih prinsip">
         @if ($isIspoChecklist)
@@ -162,7 +230,7 @@
 
     <section class="checklist-block" aria-label="Prinsip verifikasi">
         @php
-            $principleTitles = [
+            $principleTitles = $audit->isHilir() ? \App\Support\HilirChecklist::principles() : [
                 1 => 'KEPATUHAN TERHADAP PERATURAN PERUNDANG-UNDANGAN',
                 2 => 'PENERAPAN PRAKTEK PERKEBUNAN YANG BAIK',
                 3 => 'PENGELOLAAN LINGKUNGAN HIDUP, SUMBER DAYA ALAM, DAN KEANEKARAGAMAN HAYATI',
@@ -172,12 +240,6 @@
                 7 => 'PENINGKATAN USAHA SECARA BERKELANJUTAN',
             ];
             $activePrinciple = $isIspoChecklist ? $currentPage : 1;
-            $principleNumbers = $reviewablePrinciples->values();
-            $principlePosition = $principleNumbers->search($currentPage);
-            $previousPrinciple = $principlePosition > 0 ? $principleNumbers->get($principlePosition - 1) : null;
-            $nextPrinciple = $principleNumbers->get($principlePosition + 1);
-            $hasPrinciplePagination = $isIspoChecklist && $principleNumbers->count() > 1;
-            $hasLegacyPagination = ! $isIspoChecklist && $items->hasPages();
         @endphp
         <div class="principle-head">
             <span class="num">Prinsip {{ $activePrinciple }}</span>
@@ -185,7 +247,7 @@
         </div>
 
         @php
-            $criteriaMap = config('ispo.criteria', []);
+            $criteriaMap = $audit->isHilir() ? \App\Support\HilirChecklist::criteria() : config('ispo.criteria', []);
             $previousCriteria = null;
         @endphp
 
@@ -194,10 +256,13 @@
                 preg_match('/^(\d+\.\d+\.\d+)\s*(.*)$/s', $item->title, $indicatorParts);
                 $indicatorCode = $indicatorParts[1] ?? $loop->iteration;
                 $indicatorTitle = $indicatorParts[2] ?? $item->title;
-                $criteriaCode = $isIspoChecklist ? \App\Support\IspoChecklist::criteriaCode($item->title) : null;
+                $criteriaCode = $isIspoChecklist ? ($audit->isHilir() ? \App\Support\HilirChecklist::criteriaCode($item->title) : \App\Support\IspoChecklist::criteriaCode($item->title)) : null;
                 $criteriaInfo = $criteriaCode ? ($criteriaMap[$criteriaCode] ?? null) : null;
                 $statusLabel = $item->status === 'compliant' ? 'Memenuhi' : ($item->status === 'non_compliant' ? 'Tidak memenuhi' : ($item->status === 'not_applicable' ? 'NA' : 'Belum diperiksa'));
                 $statusClass = $item->status === 'compliant' ? 'chip--done' : ($item->status === 'non_compliant' ? 'chip--red' : ($item->status === 'not_applicable' ? 'chip--todo' : 'chip--todo'));
+                $canEditItem = $canEditAllItems || $editablePrinciples->contains($item->principleNumber());
+                $assignedAuditorNames = $assigneesByPrinciple->get($item->principleNumber());
+                $canUpdateChecklist = auth()->user()?->canUpdateChecklist($item) ?? false;
             @endphp
 
             @if ($criteriaInfo && $criteriaCode !== $previousCriteria)
@@ -211,135 +276,201 @@
                 @php $previousCriteria = $criteriaCode; @endphp
             @endif
 
-            <article class="checklist-item {{ $item->status === 'non_compliant' ? 'checklist-item--non-compliant' : '' }}" data-audit-item>
+            <article class="checklist-item">
+                @unless ($canEditItem)
+                    <span class="chip chip--todo" role="status">
+                        Mode Pratinjau
+                        @if ($assignedAuditorNames)
+                            (Ditugaskan kepada {{ $assignedAuditorNames }})
+                        @else
+                            (Belum ditugaskan)
+                        @endif
+                    </span>
+                @endunless
                 <div class="checklist-top">
                     <div class="checklist-num">{{ $indicatorCode }}</div>
                     <div class="checklist-body">
                         <p class="checklist-gist">{{ $indicatorTitle }}</p>
-                        <div class="parameter-box {{ $item->status === 'non_compliant' ? 'parameter-box--non-compliant' : '' }}">
-                            <div class="parameter-label" data-audit-parameter-label>{{ $item->status === 'non_compliant' ? 'Parameter · Tidak memenuhi' : 'Parameter' }}</div>
+                        <div class="parameter-box">
+                            <div class="parameter-label">Parameter</div>
                             <div class="parameter-body">{!! nl2br(e($item->description ?: 'Tersedia dokumen dan bukti pendukung sesuai persyaratan.')) !!}</div>
                         </div>
 
-                        <div class="hasil-block {{ $item->status === 'non_compliant' ? 'hasil-block--non-compliant' : '' }}">
+                        <div class="hasil-block">
                             <div class="hasil-head">
                                 <span class="field-label">Hasil Audit</span>
                                 <span class="hasil-count">{{ $item->hasils->count() }} hasil</span>
                             </div>
-                            <p class="hasil-alert" role="status" aria-live="polite" @if ($item->status !== 'non_compliant') hidden @endif>
-                                Tidak memenuhi · Perlu tindak lanjut. Hasil audit di bawah dapat diedit.
-                            </p>
 
                             <div class="hasil-list">
                                 @forelse ($item->hasils as $hasil)
-                                    <div class="hasil-card {{ $item->status === 'non_compliant' ? 'hasil-card--non-compliant' : '' }}">
-                                        <form method="POST" action="{{ route('audit-hasils.update', $hasil) }}" enctype="multipart/form-data" class="hasil-form">
-                                            @csrf
-                                            @method('PUT')
-                                            <input type="hidden" name="page" value="{{ $currentPage }}">
-                                            <label class="hasil-input-label" for="hasil-{{ $hasil->id }}">Catatan hasil audit</label>
-                                            <textarea id="hasil-{{ $hasil->id }}" class="note-box {{ $item->status === 'non_compliant' ? 'note-box--non-compliant' : '' }}" name="content" rows="3" placeholder="Tulis hasil audit...">{{ old('content', $hasil->content) }}</textarea>
-                                            <div class="hasil-form-footer">
-                                                <div class="hasil-evidence-controls">
-                                                    <div class="hasil-file-picker">
-                                                        <label class="hasil-input-label" for="hasil-bukti-{{ $hasil->id }}">Ganti bukti</label>
-                                                        <input id="hasil-bukti-{{ $hasil->id }}" class="hasil-file-input" type="file" name="evidence" accept=".pdf,.jpg,.jpeg,.png" aria-label="Ganti bukti audit">
-                                                    </div>
+                                    <div class="hasil-card">
+                                        @if ($canEditItem)
+                                            <form method="POST" action="{{ route('audit-hasils.update', $hasil) }}" enctype="multipart/form-data" class="hasil-form" data-async-evidence-form>
+                                                @csrf
+                                                @method('PUT')
+                                                <input type="hidden" name="page" value="{{ $currentPage }}">
+                                                <textarea class="note-box" name="content" rows="2" placeholder="Tulis hasil audit...">{{ old('content', $hasil->content) }}</textarea>
+                                                <div class="hasil-actions">
+                                                    <label class="hasil-file upload-control">Tambah bukti
+                                                        <input type="file" name="evidence[]" accept=".pdf,.jpg,.jpeg,.png" multiple>
+                                                        <span>Pilih file</span>
+                                                    </label>
                                                     @if ($hasil->evidence_path)
                                                         @php
-                                                            $evidenceUrl = Storage::disk('public')->url($hasil->evidence_path);
+                                                            $evidenceUrl = $evidenceUrls['hasil-'.$hasil->id] ?? null;
                                                             $evidenceExt = strtolower(pathinfo($hasil->evidence_path, PATHINFO_EXTENSION));
                                                             $isImageEvidence = in_array($evidenceExt, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
                                                         @endphp
 
-                                                        @if ($isImageEvidence)
-                                                            <a class="evidence-preview-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer" aria-label="Buka pratinjau bukti audit">
-                                                                <img class="evidence-thumbnail" src="{{ $evidenceUrl }}" alt="Bukti audit">
-                                                            </a>
+                                                        @if ($evidenceUrl)
+                                                            @if ($isImageEvidence)
+                                                                <div class="evidence-preview-wrap">
+                                                                    <a class="evidence-preview-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">
+                                                                        <img class="evidence-thumbnail" src="{{ $evidenceUrl }}" alt="Bukti audit">
+                                                                    </a>
+                                                                    <button class="evidence-remove" type="button" data-remove-evidence aria-label="Hapus bukti">×</button>
+                                                                </div>
+                                                            @endif
+                                                            <a class="hasil-evidence-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">Lihat bukti</a>
+                                                        @else
+                                                            <span class="hasil-evidence-link">Bukti tidak tersedia</span>
                                                         @endif
+                                                        <div class="evidence-gallery" data-evidence-gallery>
+                                                            @foreach ($hasil->evidences as $extraEvidence)
+                                                                @php $extraEvidenceUrl = route('audit-hasils.evidence', $hasil).'?file='.$extraEvidence->id; @endphp
+                                                                <div class="evidence-preview-wrap">
+                                                                    <a class="evidence-preview-link" href="{{ $extraEvidenceUrl }}" target="_blank" rel="noreferrer"><img class="evidence-thumbnail" src="{{ $extraEvidenceUrl }}" alt="Bukti audit"></a>
+                                                                    <button class="evidence-remove" type="button" data-delete-evidence="{{ route('audit-hasil-evidence.destroy', $extraEvidence) }}" aria-label="Hapus bukti">×</button>
+                                                                </div>
+                                                            @endforeach
+                                                        </div>
 
-                                                        <a class="hasil-evidence-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">Lihat bukti tersimpan</a>
                                                     @endif
+                                                    <button class="save-btn" type="submit">Simpan</button>
                                                 </div>
-                                                <button class="save-btn" type="submit">Simpan perubahan</button>
-                                            </div>
-                                        </form>
-                                        <form method="POST" action="{{ route('audit-hasils.destroy', $hasil) }}" class="hasil-delete-form" onsubmit="return confirm('Hapus hasil audit ini?')">
-                                            @csrf
-                                            @method('DELETE')
-                                            <input type="hidden" name="page" value="{{ $currentPage }}">
-                                            <button type="submit" class="hasil-delete">Hapus hasil audit</button>
-                                        </form>
+                                            </form>
+                                            <form method="POST" action="{{ route('audit-hasils.destroy', $hasil) }}" class="hasil-delete" onsubmit="return confirm('Hapus hasil audit ini?')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <input type="hidden" name="page" value="{{ $currentPage }}">
+                                                <button type="submit" class="hasil-delete">Hapus</button>
+                                            </form>
+                                        @else
+                                            <p>{{ $hasil->content ?: 'Tidak ada catatan hasil audit.' }}</p>
+                                            @if ($hasil->evidence_path)
+                                                @php
+                                                    $evidenceUrl = $evidenceUrls['hasil-'.$hasil->id] ?? null;
+                                                    $evidenceExt = strtolower(pathinfo($hasil->evidence_path, PATHINFO_EXTENSION));
+                                                    $isImageEvidence = in_array($evidenceExt, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
+                                                @endphp
+                                                @if ($evidenceUrl)
+                                                    @if ($isImageEvidence)
+                                                        <a class="evidence-preview-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">
+                                                            <img class="evidence-thumbnail" src="{{ $evidenceUrl }}" alt="Bukti audit">
+                                                        </a>
+                                                    @endif
+                                                    <a class="hasil-evidence-link" href="{{ $evidenceUrl }}" target="_blank" rel="noreferrer">Lihat bukti</a>
+                                                @else
+                                                    <span class="hasil-evidence-link">Bukti tidak tersedia</span>
+                                                @endif
+                                            @endif
+                                        @endif
                                     </div>
                                 @empty
                                     <p class="hasil-empty">Belum ada hasil audit. Tekan "Tambah hasil audit" untuk menambahkan.</p>
                                 @endforelse
+                                @if ($item->evidence_path && ! $item->hasils->contains('evidence_path', $item->evidence_path))
+                                    @php
+                                        $itemEvidenceUrl = $evidenceUrls['item-'.$item->id] ?? null;
+                                        $itemEvidenceExt = strtolower(pathinfo($item->evidence_path, PATHINFO_EXTENSION));
+                                        $itemEvidenceIsImage = in_array($itemEvidenceExt, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
+                                    @endphp
+                                    @if ($itemEvidenceUrl)
+                                        @if ($itemEvidenceIsImage)
+                                            <a class="evidence-preview-link" href="{{ $itemEvidenceUrl }}" target="_blank" rel="noreferrer">
+                                                <img class="evidence-thumbnail" src="{{ $itemEvidenceUrl }}" alt="Bukti audit">
+                                            </a>
+                                        @endif
+                                        <a class="hasil-evidence-link" href="{{ $itemEvidenceUrl }}" target="_blank" rel="noreferrer">Lihat bukti</a>
+                                    @else
+                                        <span class="hasil-evidence-link">Bukti tidak tersedia</span>
+                                    @endif
+                                @endif
                             </div>
 
-                            <details class="hasil-add">
-                                <summary>Tambah hasil audit</summary>
-                                <div class="add-form">
-                                    <form method="POST" action="{{ route('audit-items.hasil.store', $item) }}" enctype="multipart/form-data" class="hasil-form">
-                                        @csrf
-                                        <input type="hidden" name="page" value="{{ $currentPage }}">
-                                        <label class="hasil-input-label" for="hasil-baru-{{ $item->id }}">Catatan hasil audit baru</label>
-                                        <textarea id="hasil-baru-{{ $item->id }}" class="note-box {{ $item->status === 'non_compliant' ? 'note-box--non-compliant' : '' }}" name="content" rows="3" placeholder="Tulis hasil audit atau temuan baru..."></textarea>
-                                        <div class="hasil-form-footer">
-                                            <div class="hasil-file-picker">
-                                                <label class="hasil-input-label" for="hasil-bukti-baru-{{ $item->id }}">Bukti pendukung (opsional)</label>
-                                                <input id="hasil-bukti-baru-{{ $item->id }}" class="hasil-file-input" type="file" name="evidence" accept=".pdf,.jpg,.jpeg,.png" aria-label="Bukti pendukung audit">
+                            @if ($canEditItem)
+                                <details class="hasil-add">
+                                    <summary>Tambah hasil audit</summary>
+                                    <div class="add-form">
+                                        <form method="POST" action="{{ route('audit-items.hasil.store', $item) }}" enctype="multipart/form-data" class="hasil-form" data-async-evidence-form data-hasil-list>
+                                            @csrf
+                                            <input type="hidden" name="page" value="{{ $currentPage }}">
+                                            <textarea class="note-box" name="content" rows="2" placeholder="Tulis hasil audit atau temuan baru..."></textarea>
+                                            <div class="hasil-actions">
+                                                <label class="hasil-file upload-control">Tambah bukti (opsional)
+                                                    <input type="file" name="evidence[]" accept=".pdf,.jpg,.jpeg,.png" multiple>
+                                                    <span>Pilih file</span>
+                                                </label>
+                                                <button class="save-btn" type="submit">Tambah</button>
                                             </div>
-                                            <button class="save-btn" type="submit">Tambah hasil audit</button>
-                                        </div>
-                                    </form>
-                                </div>
-                            </details>
+                                        </form>
+                                    </div>
+                                </details>
+                            @endif
                         </div>
                     </div>
                 </div>
 
-                <form method="POST" action="{{ route('audit-items.update', $item) }}" class="item-status-form" data-audit-status-form>
-                    @csrf
-                    @method('PUT')
-                    <input type="hidden" name="page" value="{{ $currentPage }}">
-                    <div class="status-form {{ $item->status === 'non_compliant' ? 'status-form--non-compliant' : '' }}" data-audit-status-controls>
-                        <label for="status-{{ $item->id }}">Status indikator:</label>
-                        <span class="chip {{ $statusClass }}" data-audit-status-chip>{{ $statusLabel }}</span>
-                        <select id="status-{{ $item->id }}" name="status" data-audit-status required>
-                            @if ($item->status === 'pending')
-                                <option value="" selected disabled hidden></option>
-                            @endif
-                            <option value="compliant" @selected($item->status === 'compliant')>Memenuhi</option>
-                            <option value="non_compliant" @selected($item->status === 'non_compliant')>Tidak memenuhi</option>
-                            <option value="not_applicable" @selected($item->status === 'not_applicable')>NA</option>
-                        </select>
-                        <button class="save-btn" type="submit">Simpan</button>
+                @if ($canEditItem && $canUpdateChecklist)
+                    <form method="POST" action="{{ route('audit-items.update', $item) }}" class="item-status-form" data-async-submit>
+                        @csrf
+                        @method('PUT')
+                        <input type="hidden" name="page" value="{{ $currentPage }}">
+                        <div class="status-form">
+                            <label for="status-{{ $item->id }}">Status indikator:</label>
+                            <span class="chip {{ $statusClass }}">{{ $statusLabel }}</span>
+                            <select id="status-{{ $item->id }}" name="status">
+                                <option value="compliant" @selected($item->status === 'compliant')>Memenuhi</option>
+                                <option value="non_compliant" @selected($item->status === 'non_compliant')>Tidak memenuhi</option>
+                                <option value="not_applicable" @selected($item->status === 'not_applicable')>NA</option>
+                            </select>
+                            <label for="note-{{ $item->id }}">Catatan temuan:</label>
+                            <textarea class="note-box" id="note-{{ $item->id }}" name="note" rows="2" placeholder="Catatan temuan (opsional)">{{ old('note', $item->note) }}</textarea>
+                            <button class="save-btn" type="submit">Simpan</button>
+                        </div>
+                    </form>
+                @else
+                    <div class="item-status-form">
+                        <div class="status-form status-form--readonly">
+                            <label>Status indikator:</label>
+                            <span class="chip {{ $statusClass }}">{{ $statusLabel }}</span>
+                        </div>
+                        @if ($item->note)
+                            <p class="item-note"><strong>Catatan temuan:</strong> {{ $item->note }}</p>
+                        @endif
                     </div>
-                </form>
+                @endif
             </article>
         @empty
             <div class="empty">Belum ada prinsip verifikasi untuk audit ini.</div>
         @endforelse
 
-        @if ($hasPrinciplePagination || $hasLegacyPagination)
+        @if ($isIspoChecklist || $items->hasPages())
             <div class="pagination-row">
-                @if (($isIspoChecklist && ! $previousPrinciple) || (! $isIspoChecklist && $currentPage <= 1))
+                @if ($currentPage <= 1)
                     <button type="button" class="btn btn--ghost btn--sm" disabled>Prinsip sebelumnya</button>
-                @elseif ($isIspoChecklist)
-                    <a class="btn btn--ghost btn--sm" href="{{ route('audits.show', ['audit' => $audit, 'page' => $previousPrinciple]) }}">Prinsip sebelumnya</a>
                 @else
                     <a class="btn btn--ghost btn--sm" href="{{ route('audits.show', ['audit' => $audit, 'page' => $currentPage - 1]) }}">Prinsip sebelumnya</a>
                 @endif
 
                 @if ($isIspoChecklist)
-                    <span>Prinsip {{ $currentPage }} · {{ $principlePosition + 1 }} dari {{ $principleNumbers->count() }}</span>
+                    <span>Prinsip {{ $currentPage }} dari 7</span>
                 @else
                     <span>Halaman {{ $currentPage }} dari {{ $items->lastPage() }} prinsip</span>
                 @endif
 
-                @if ($isIspoChecklist && $nextPrinciple)
-                    <a class="btn btn--ghost btn--sm" href="{{ route('audits.show', ['audit' => $audit, 'page' => $nextPrinciple]) }}">Prinsip berikutnya</a>
-                @elseif (! $isIspoChecklist && $currentPage < $items->lastPage())
+                @if ($currentPage < ($isIspoChecklist ? 7 : $items->lastPage()))
                     <a class="btn btn--ghost btn--sm" href="{{ route('audits.show', ['audit' => $audit, 'page' => $currentPage + 1]) }}">Prinsip berikutnya</a>
                 @else
                     <button type="button" class="btn btn--ghost btn--sm" disabled>Prinsip berikutnya</button>
@@ -347,27 +478,28 @@
             </div>
         @endif
 
-        @if ($isAuditManager)
-            <div class="audit-completion">
-                <div>
-                    <strong>{{ $verifiedItems === $totalItems && $totalItems > 0 ? 'Semua indikator sudah diisi' : 'Audit belum selesai' }}</strong>
-                    <span>{{ $verifiedItems }} dari {{ $totalItems }} indikator sudah memiliki status.</span>
-                    <span class="draft-note">Status audit: <b>{{ $audit->status === 'completed' ? 'Selesai' : 'Draft' }}</b> · data tersimpan otomatis setiap kali Anda menekan Simpan.</span>
-                </div>
-                <div class="completion-actions">
+        <div class="audit-completion">
+            <div>
+                <strong>{{ $verifiedItems === $totalItems && $totalItems > 0 ? 'Semua indikator sudah diisi' : 'Audit belum selesai' }}</strong>
+                <span>{{ $verifiedItems }} dari {{ $totalItems }} indikator sudah memiliki status.</span>
+                <span class="draft-note">Status audit: <b>{{ $audit->status === 'completed' ? 'Selesai' : 'Draft' }}</b> · data tersimpan otomatis setiap kali Anda menekan Simpan.</span>
+            </div>
+            <div class="completion-actions">
+                @if ($canDownloadReport)
                     @if ($verifiedItems === $totalItems && $totalItems > 0)
-                        <a class="btn btn--primary" href="{{ route('audits.pdf', $audit) }}">Download 1 file lengkap (PDF)</a>
+                        <a class="btn btn--outline" href="{{ route('audits.pdf', $audit) }}" target="_blank" rel="noopener noreferrer">Preview PDF</a>
+                        <a class="btn btn--primary" href="{{ route('audits.pdf', ['audit' => $audit, 'download' => 1]) }}">Unduh Laporan PDF</a>
                     @else
                         <span class="draft-note">Lengkapi semua indikator untuk mengunduh seluruh prinsip dalam 1 file.</span>
                     @endif
-                    <form method="POST" action="{{ route('audits.complete', $audit) }}">
-                        @csrf
-                        <button class="btn btn--ghost" type="submit" @disabled($verifiedItems !== $totalItems || $totalItems === 0)>
-                            {{ $audit->status === 'completed' ? 'Audit telah selesai' : 'Tandai audit selesai' }}
-                        </button>
-                    </form>
-                </div>
+                @endif
+                <form method="POST" action="{{ route('audits.complete', $audit) }}">
+                    @csrf
+                    <button class="btn btn--ghost" type="submit" @disabled($verifiedItems !== $totalItems || $totalItems === 0)>
+                        {{ $audit->status === 'completed' ? 'Audit telah selesai' : 'Tandai audit selesai' }}
+                    </button>
+                </form>
             </div>
-        @endif
+        </div>
     </section>
 @endsection

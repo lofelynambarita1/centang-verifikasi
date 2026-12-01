@@ -5,453 +5,279 @@
     <title>Laporan Verifikasi Hasil ISPO | {{ $audit->company->name }}</title>
     <style>
         @page {
-            size: A4 portrait;
-            margin: 25.4mm;
+            size: letter portrait;
+            margin-top: 2.54cm;
+            margin-bottom: 2.54cm;
+            margin-left: 2.54cm;
+            margin-right: 2.54cm;
         }
-
         * { box-sizing: border-box; }
-
-        body {
-            margin: 0;
-            color: #111;
-            font-family: Arial, Helvetica, sans-serif;
-            font-size: 12pt;
-            line-height: 1.2;
-            background: #fff;
-        }
-
-        .pdf-document {
-            width: 100%;
-            min-height: 100%;
-        }
-
-        .pdf-header {
-            position: fixed;
-            top: -23.5mm;
-            left: 0;
-            width: 100%;
-            height: 73.5pt;
-        }
-
-        .gis-letterhead {
-            display: block;
-            width: 100%;
-            height: auto;
-        }
-
-        .pdf-form-code {
-            position: absolute;
-            top: 0;
-            right: 0;
-            text-align: right;
-            font-size: 11pt;
-            font-weight: 400;
-            color: #222;
-            white-space: nowrap;
-        }
-
-        .pdf-title {
-            margin: 13pt 0 0;
-            text-align: center;
-            font-size: 16pt;
-            font-weight: 700;
-            letter-spacing: .02em;
-            color: #111;
-        }
-
-        .pdf-auditee {
-            margin: 0 0 20pt;
-            text-align: center;
-            font-size: 12pt;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: .04em;
-        }
-
-        .pdf-facts {
-            width: 85%;
-            margin: 0 auto 20pt;
-            border-collapse: collapse;
-        }
-
-        .pdf-facts td {
-            padding: 0;
-            vertical-align: top;
-            font-size: 12pt;
-            line-height: 1.3;
-        }
-
-        .pdf-facts td.k {
-            width: 108pt;
-            font-weight: 400;
-            color: #111;
-        }
-
-        .pdf-facts td.s {
-            width: 8pt;
-            text-align: center;
-        }
-
-        .section-title {
-            margin: 12pt 0 8pt;
-            font-size: 14pt;
-            font-weight: 700;
-            color: #111;
-            text-transform: uppercase;
-        }
-
-        .verification-title {
-            margin: 0 0 8pt 36pt;
-            font-size: 12pt;
-        }
-
-        .summary-intro {
-            margin: 0 0 8pt;
-            text-align: left;
-            font-size: 12pt;
-        }
-
-        .summary-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 10pt 0 12pt;
-        }
-
-        .summary-table th,
-        .summary-table td {
-            border: 1px solid #111;
-            padding: 4pt 6pt;
-            text-align: center;
-            font-size: 10pt;
-        }
-
-        .summary-table th {
-            background: #fff;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: .03em;
-        }
-
-        .principle-title {
-            margin: 12pt 0 0 36pt;
-            font-size: 11pt;
-            font-weight: 700;
-            color: #111;
-            text-transform: uppercase;
-        }
-
-        .criteria-title {
-            margin: 0 0 4pt 36pt;
-            font-size: 11pt;
-            font-weight: 700;
-            color: #111;
-        }
-
-        .principle-code,
-        .criteria-code {
-            display: inline-block;
-            width: 68pt;
-            padding-left: 5pt;
-            vertical-align: top;
-        }
-
-        .criteria-desc {
-            margin: 0 0 8pt;
-            margin-left: 104pt;
-            font-size: 10pt;
-            color: #333;
-            text-align: left;
-        }
-
-        .verification-record {
-            width: 92%;
-            margin: 0 0 10pt;
-            margin-left: 8%;
-            border-collapse: collapse;
-            table-layout: fixed;
-        }
-
-        .verification-record td {
-            border: 1px solid #111;
-            vertical-align: top;
-        }
-
-        .record-index {
-            width: 68pt;
-            padding: 0 0 0 5pt;
-            font-size: 11pt;
-        }
-
-        .record-head {
-            margin: 0;
-            padding: 0;
-            font-size: 11pt;
-            font-weight: 400;
-            background: #fff;
-        }
-
-        .record-label,
-        .record-value {
-            padding: 2pt 0;
-            vertical-align: top;
-            font-size: 11pt;
-        }
-
-        .record-label {
-            width: 68pt;
-            padding-left: 0;
-            font-weight: 400;
-            border-right: 1px solid #111;
-            background: #fff;
-        }
-
-        .record-value {
-            overflow-wrap: break-word;
-            word-wrap: break-word;
-        }
-
-        .evidence-filename {
-            margin-top: 4pt;
-            color: #555;
-            font-size: 9pt;
-            word-wrap: break-word;
-        }
-
-        .record-value img {
-            display: block;
-            max-width: 100pt;
-            max-height: 75pt;
-            object-fit: contain;
-        }
-
-        .status-compliant,
-        .status-non_compliant,
-        .status-not_applicable,
-        .status-pending { color: #111; }
-
-        .findings {
-            margin: 4pt 0 0;
-            padding-left: 18px;
-            font-size: 10pt;
-        }
-
-        .findings li { margin-bottom: 6pt; }
-
-        .signatures {
-            width: 100%;
-            margin-top: 26pt;
-            border-collapse: collapse;
-        }
-
-        .signatures td {
-            width: 50%;
-            text-align: center;
-            padding: 0 12pt;
-            font-size: 10pt;
-        }
-
-        .sign-line {
-            width: 180pt;
-            height: 1px;
-            margin: 0 auto 6pt;
-            background: #333;
-        }
-
-        .sign-label {
-            font-weight: 800;
-        }
-
-        .sign-role {
-            color: #555;
-            margin-top: 2pt;
-        }
-
-        .pdf-footer {
-            margin-top: 18pt;
-            padding-top: 8pt;
-            border-top: 1px solid #d9d9d9;
-            font-size: 8pt;
-            color: #555;
-            text-align: center;
-        }
+        body { font-family: Arial, 'DejaVu Sans', sans-serif; font-size: 10pt; color: #000; line-height: 1.5; margin: 0; }
+        .footer { position: fixed; bottom: -1.29cm; left: 0; right: 0; height: 1cm; font-family: Arial, 'DejaVu Sans', sans-serif; text-align: right; font-size: 8.5pt; color: #000000; }
+        .letterhead { width: 100%; margin-top: 0; margin-bottom: 20px; text-align: center; }
+        .letterhead-image { display: block; width: 92%; max-width: 95%; height: auto; margin: 0 auto; }
+        .brand-table { width: 100%; border-collapse: collapse; }
+        .letterhead td { vertical-align: top; }
+        .brand-table td { padding-bottom: 8px; vertical-align: middle; }
+        .gis-mark { width: 44px; }
+        .gis-circle { display: inline-block; width: 34px; height: 34px; border: 2px solid #1b2450; border-radius: 50%; text-align: center; line-height: 30px; font-weight: bold; font-size: 13px; color: #1b2450; }
+        .brand-name { font-size: 15px; font-weight: bold; color: #29346c; text-transform: uppercase; letter-spacing: .02em; }
+        .brand-sub { font-size: 10px; color: #666; font-style: italic; }
+        h1.title { text-align: center; font-size: 13pt; font-weight: bold; text-transform: uppercase; margin: 0 0 4px; }
+        .auditee { text-align: center; font-size: 11pt; font-weight: bold; text-transform: uppercase; margin: 0 0 16px; }
+        .facts-wrapper { padding-left: 24px; }
+        table.facts { width: 100%; border: none; border-collapse: collapse; margin-bottom: 18px; font-size: 10pt; font-weight: normal; line-height: 1.6; }
+        table.facts, table.facts tr, table.facts td { border: none; }
+        table.facts td { padding: 2px 0; vertical-align: top; text-align: left; }
+        table.facts td.k { width: 160px; font-weight: normal; }
+        table.facts td.s { width: 15px; text-align: left; }
+        h2.section { font-size: 12pt; font-weight: bold; text-transform: uppercase; color: #000000; margin: 18px 0 8px; }
+        .results-page { page-break-before: always; }
+        .results-letterhead { width: 100%; margin: 0 0 20px; text-align: center; }
+        .results-letterhead td { vertical-align: top; }
+        .results-letterhead img { display: block; width: 92%; max-width: 95%; height: auto; margin: 0 auto; }
+        h2.results-title { font-size: 11pt; font-weight: bold; text-transform: uppercase; text-align: left; margin: 0 0 8px; }
+        table.assessment-table { width: 100%; border-collapse: collapse; border: 1px solid #000000; font-size: 9.5pt; color: #000000; }
+        table.assessment-table th, table.assessment-table td { border: 1px solid #000000; padding: 4px 6px; vertical-align: top; }
+        table.assessment-table th:first-child, table.assessment-table td:first-child { width: 90px; text-align: left; }
+        table.assessment-table tr { page-break-inside: avoid; }
+        table.assessment-table ol { margin: 0; padding-left: 20px; }
+        table.assessment-table li { margin-bottom: 3px; }
+        .section-summary-heading { font-size: 10.5pt; font-weight: bold; margin: 0 0 6px; }
+        p { margin: 0 0 8px; text-align: justify; }
+        ul.findings { margin: 6px 0 0; padding-left: 16px; }
+        ul.findings li { margin-bottom: 6px; }
+        .empty-record { border: 1px solid #111; padding: 10px; }
+        body, body * { color: #000000 !important; border-color: #000000 !important; }
     </style>
 </head>
 <body>
+    <div class="footer">FrO. 8603/GIS-1.1</div>
     @php
         $items = ($items ?? $audit->items)->sortBy('sort_order')->values();
-        $totalItems = $items->count();
-        $compliant = $items->where('status', 'compliant')->count();
+        $leadAuditor = $leadAuditor ?? $audit->leadMember?->user;
+        $teamAuditorNames = $teamAuditorNames ?? collect();
         $nonCompliant = $items->where('status', 'non_compliant')->count();
-        $notApplicable = $items->where('status', 'not_applicable')->count();
-        $verified = $compliant + $nonCompliant + $notApplicable;
         $statusLabels = [
             'compliant' => 'Memenuhi',
             'non_compliant' => 'Tidak Memenuhi',
             'not_applicable' => 'NA',
             'pending' => 'Belum diperiksa',
         ];
-        $principleTitles = config('ispo.principles', []);
-        $criteriaMap = config('ispo.criteria', []);
-        $letterheadPath = public_path('images/gis-letterhead.jpg');
-        $letterheadDataUri = 'data:image/jpeg;base64,'.base64_encode(file_get_contents($letterheadPath));
+        $principleTitles = $audit->isHilir() ? \App\Support\HilirChecklist::principles() : config('ispo.principles', []);
+        $criteriaMap = $audit->isHilir() ? \App\Support\HilirChecklist::criteria() : config('ispo.criteria', []);
+        $logoPath = public_path('images/logo-gis-kop.jpg');
+        $logoContents = is_file($logoPath) ? file_get_contents($logoPath) : false;
+        $logoDataUri = $logoContents !== false
+            ? 'data:image/jpeg;base64,'.base64_encode($logoContents)
+            : null;
         $groups = $isIspoChecklist
             ? $principles->map(fn ($group) => $group->sortBy('sort_order')->values())
             : collect([0 => $items]);
     @endphp
 
-    <div class="pdf-document">
-        <header class="pdf-header">
-            <img class="gis-letterhead" src="{{ $letterheadDataUri }}" alt="PT. Global Inspeksi Sertifikasi">
-            <div class="pdf-form-code">FrO. 8603/GIS-1.1</div>
-        </header>
+    @if ($logoDataUri)
+        <div class="letterhead">
+            <img class="letterhead-image" src="{{ $logoDataUri }}" alt="Kop PT. Global Inspeksi Sertifikasi">
+        </div>
+    @else
+        <div class="letterhead">
+            <table class="brand-table">
+                <tr>
+                    <td class="gis-mark"><span class="gis-circle">GIS</span></td>
+                    <td>
+                        <div class="brand-name">PT. GLOBAL INSPEKSI SERTIFIKASI</div>
+                        <div class="brand-sub">Inspection &amp; Certification Body</div>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    @endif
 
-        <h1 class="pdf-title">LAPORAN VERIFIKASI HASIL ISPO</h1>
-        <div class="pdf-auditee">({{ strtoupper($audit->company->name ?: 'NAMA KLIEN') }})</div>
+    <h1 class="title">{{ $audit->isHilir() ? 'LAPORAN VERIFIKASI HASIL USAHA BIOENERGI KELAPA SAWIT' : 'LAPORAN VERIFIKASI HASIL ISPO' }}</h1>
+    <div class="auditee">({{ strtoupper($audit->company->name) }})</div>
 
-        <table class="pdf-facts">
+    <div class="facts-wrapper">
+        <table class="facts">
             <tr><td class="k">Nama Perusahaan</td><td class="s">:</td><td>{{ $audit->company->name ?: '-' }}</td></tr>
             <tr><td class="k">Alamat Perusahaan</td><td class="s">:</td><td>{{ $audit->company->address ?: '-' }}</td></tr>
-            <tr><td class="k">Luasan Lahan</td><td class="s">:</td><td>{{ $audit->company->land_area ?: '-' }}</td></tr>
-            <tr><td class="k">Auditor</td><td class="s">:</td><td>{{ $audit->auditorNamesText() ?: '-' }}</td></tr>
-            <tr><td class="k">Tanggal Audit</td><td class="s">:</td><td>{{ $audit->due_date?->locale('id')->translatedFormat('d F Y') ?: '-' }}</td></tr>
+            <tr><td class="k">Luasan Lahan</td><td class="s">:</td><td>{{ $audit->company->land_area !== null ? number_format((float) $audit->company->land_area, 2, ',', '.') . ' Ha' : '-' }}</td></tr>
+            <tr>
+                <td class="k">Auditor</td><td class="s">:</td>
+                <td>
+                    <div><strong>Lead Auditor:</strong> {{ $leadAuditor?->name ?? $audit->auditor_name ?? '-' }}</div>
+                    @if (($teamAuditorNames ?? collect())->isNotEmpty())
+                        <div><strong>Tim Auditor:</strong> {{ $teamAuditorNames->join(', ') }}</div>
+                    @endif
+                </td>
+            </tr>
+            <tr>
+                <td class="k">Tanggal Audit</td>
+                <td class="s">:</td>
+                <td>{{ $audit->start_date && $audit->end_date
+                    ? ($audit->start_date->locale('id')->translatedFormat('d F Y').' – '.$audit->end_date->locale('id')->translatedFormat('d F Y'))
+                    : ($audit->due_date?->locale('id')->translatedFormat('d F Y') ?: '-') }}</td>
+            </tr>
         </table>
+    </div>
 
-        <div class="section-title">I. HASIL PENILAIAN</div>
-        <p class="summary-intro"><strong>RINGKASAN PENILAIAN</strong></p>
-        <p class="summary-intro" style="white-space:pre-line">{{ $audit->reportSummaryParagraphOne() }}</p>
-        <p class="summary-intro" style="white-space:pre-line">{{ $audit->reportSummaryParagraphTwo() }}</p>
+    <h2 class="section">I. HASIL PENILAIAN</h2>
+    <p class="section-summary-heading">RINGKASAN PENILAIAN</p>
+    <p>@if (filled($audit->summary_notes))
+        {!! nl2br(e($audit->summary_notes)) !!}
+    @else
+        Dalam kegiatan penilaian/ audit ISPO Tahap 2 ini ditemukan beberapa ketidaksesuaian yang terkait dengan persyaratan yang ditetapkan oleh {{ $audit->isHilir() ? 'Peraturan Menteri Energi Dan Sumber Daya Mineral Republik Indonesia Nomor 3 Tahun 2026 Tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia Terhadap Usaha Bioenergi Kelapa Sawit' : 'Peraturan Menteri Pertanian Nomor 33 Tahun 2025 tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia terhadap Usaha Perkebunan Kelapa Sawit' }}. Ketidaksesuaian tersebut dicatat dalam daftar untuk perbaikan, dan kemudian saat ini pihak {{ $audit->company->name ?: 'perusahaan' }} telah melakukan tindakan perbaikan untuk pemenuhan ketidaksesuaian tersebut seluruhnya.
+    @endif</p>
+    <div class="results-page">
+        @if ($logoDataUri)
+            <div class="results-letterhead">
+                <img src="{{ $logoDataUri }}" alt="Kop PT. Global Inspeksi Sertifikasi">
+            </div>
+        @else
+            <div class="results-letterhead">
+                <table class="brand-table">
+                    <tr>
+                        <td class="gis-mark"><span class="gis-circle">GIS</span></td>
+                        <td>
+                            <div class="brand-name">PT. GLOBAL INSPEKSI SERTIFIKASI</div>
+                            <div class="brand-sub">Inspection &amp; Certification Body</div>
+                        </td>
+                    </tr>
+                </table>
+            </div>
+        @endif
 
-        <table class="summary-table">
-            <thead>
-                <tr>
-                    <th>Total indikator</th>
-                    <th>Memenuhi</th>
-                    <th>Tidak memenuhi</th>
-                    <th>NA</th>
-                    <th>Terisi</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td>{{ $totalItems }}</td>
-                    <td>{{ $compliant }}</td>
-                    <td>{{ $nonCompliant }}</td>
-                    <td>{{ $notApplicable }}</td>
-                    <td>{{ $verified }} / {{ $totalItems }}</td>
-                </tr>
-            </tbody>
-        </table>
-
-        <div class="section-title verification-title">HASIL VERIFIKASI PENILAIAN</div>
-
+        <h2 class="results-title">HASIL VERIFIKASI PENILAIAN</h2>
         @forelse ($groups as $number => $group)
             @if ($group->isEmpty())
                 @continue
             @endif
 
-            <div class="principle-title">
-                <span class="principle-code">{{ $number }}.</span><span>{{ $principleTitles[$number] ?? '' }}</span>
-            </div>
-
-            @php $previousCriteria = null; @endphp
-
-            @foreach ($group as $item)
-                @php
-                    preg_match('/^(\d+\.\d+\.\d+)\s*(.*)$/s', $item->title, $parts);
-                    $code = $parts[1] ?? $loop->iteration;
-                    $indicatorTitle = $parts[2] ?? $item->title;
-                    $criteriaCode = \App\Support\IspoChecklist::criteriaCode($item->title);
-                    $criteriaInfo = $criteriaCode ? ($criteriaMap[$criteriaCode] ?? null) : null;
-                @endphp
-
-                @if ($criteriaInfo && $criteriaCode !== $previousCriteria)
-                    <div class="criteria-title">
-                        <span class="criteria-code">{{ $criteriaCode }}</span><span>{{ $criteriaInfo['title'] }}</span>
-                    </div>
-                    @if (! empty($criteriaInfo['description']))
-                        <p class="criteria-desc">{{ $criteriaInfo['description'] }}</p>
-                    @endif
-                    @php $previousCriteria = $criteriaCode; @endphp
-                @endif
-
-                <table class="verification-record">
-                    <colgroup>
-                        <col style="width: 68pt">
-                        <col>
-                    </colgroup>
-                    <tr>
-                        <td class="record-index">{{ $code }}</td>
-                        <td class="record-head">{{ $indicatorTitle }}</td>
-                    </tr>
-                    <tr>
-                        <td class="record-label">Parameter</td>
-                        <td class="record-value">{!! nl2br(e($item->description ?: 'Tersedia dokumen dan bukti pendukung sesuai persyaratan.')) !!}</td>
-                    </tr>
-                    @forelse ($item->hasils as $hasil)
+            <table class="assessment-table">
+                <tbody>
+                    @if ((int) $number > 0)
                         <tr>
-                            <td class="record-label">{{ $loop->first ? 'Hasil Audit' : '' }}</td>
-                            <td class="record-value">
-                                {{ $hasil->content ?: '(tanpa keterangan)' }}
-                                @if ($hasil->evidence_path)
-                                    @php
-                                        $evidencePath = Storage::disk('public')->path($hasil->evidence_path);
-                                        $evidenceExt = strtolower(pathinfo($hasil->evidence_path, PATHINFO_EXTENSION));
-                                        $isImageEvidence = in_array($evidenceExt, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
-                                        $evidenceSize = is_file($evidencePath) ? filesize($evidencePath) : 0;
-                                        $evidenceDataUri = $isImageEvidence && $evidenceSize > 0 && $evidenceSize <= 2 * 1024 * 1024 && is_file($evidencePath)
-                                            ? 'data:'.mime_content_type($evidencePath).';base64,'.base64_encode(file_get_contents($evidencePath))
-                                            : null;
-                                    @endphp
-                                    @if ($evidenceDataUri)
-                                        <img src="{{ $evidenceDataUri }}" style="display: block; margin-top: 8px; border: 1px solid #dfe5ee;" alt="Bukti audit">
-                                    @endif
-                                    <div class="evidence-filename">Bukti: {{ basename($hasil->evidence_path) }}</div>
+                            <td><strong>{{ $number }}.</strong></td>
+                            <td><strong>{{ strtoupper($principleTitles[$number] ?? '') }}</strong></td>
+                        </tr>
+                    @endif
+
+                    @php $previousCriteria = null; @endphp
+
+                    @foreach ($group as $item)
+                        @php
+                            preg_match('/^(\d+\.\d+\.\d+)\s*(.*)$/s', $item->title, $parts);
+                            $code = $parts[1] ?? $loop->iteration;
+                            $indicatorTitle = $parts[2] ?? $item->title;
+                            $criteriaCode = $audit->isHilir() ? \App\Support\HilirChecklist::criteriaCode($item->title) : \App\Support\IspoChecklist::criteriaCode($item->title);
+                            $criteriaInfo = $criteriaCode ? ($criteriaMap[$criteriaCode] ?? null) : null;
+                            $parameters = preg_split('/\r\n|\r|\n/', trim((string) $item->description)) ?: [];
+                            $parameters = array_values(array_filter(array_map(
+                                fn (string $parameter): string => trim(preg_replace('/^\s*\d+[.)]\s*/', '', $parameter)),
+                                $parameters,
+                            ), fn (string $parameter): bool => $parameter !== ''));
+                        @endphp
+
+                        @if ($criteriaInfo && $criteriaCode !== $previousCriteria)
+                            <tr>
+                                <td><strong>{{ $criteriaCode }}</strong></td>
+                                <td><strong>{{ $criteriaInfo['title'] }}</strong></td>
+                            </tr>
+                            @if (! empty($criteriaInfo['description']))
+                                <tr>
+                                    <td></td>
+                                    <td>{{ $criteriaInfo['description'] }}</td>
+                                </tr>
+                            @endif
+                            @php $previousCriteria = $criteriaCode; @endphp
+                        @endif
+
+                        <tr>
+                            <td>{{ $code }}</td>
+                            <td>{{ $indicatorTitle }}</td>
+                        </tr>
+                        <tr>
+                            <td>Parameter</td>
+                            <td>
+                                @if ($parameters !== [])
+                                    <ol>
+                                        @foreach ($parameters as $parameter)
+                                            <li>{{ $parameter }}</li>
+                                        @endforeach
+                                    </ol>
+                                @else
+                                    Tersedia dokumen dan bukti pendukung sesuai persyaratan.
                                 @endif
                             </td>
                         </tr>
-                    @empty
                         <tr>
-                            <td class="record-label">Hasil Audit</td>
-                            <td class="record-value">{{ $item->note ?: '-' }}</td>
+                            <td></td>
+                            <td>
+                                <strong><u>Hasil Audit:</u></strong>
+                                @forelse ($item->hasils as $hasil)
+                                    @php
+                                        $hasilEvidencePaths = $evidenceImages['hasil-'.$hasil->id] ?? [];
+                                        $hasilEvidencePaths = is_string($hasilEvidencePaths) ? [$hasilEvidencePaths] : $hasilEvidencePaths;
+                                    @endphp
+                                    <div style="display:block; page-break-inside:avoid; margin-bottom:10px;">
+                                        <div style="display:block; margin-bottom:4px;">{{ $hasil->content ?: '(tanpa keterangan)' }}</div>
+                                        @if ($hasil->evidence_path || $hasil->evidences->isNotEmpty())
+                                            <div style="display:block; margin-top:4px; margin-bottom:10px;">
+                                                @foreach ($hasilEvidencePaths as $evidenceImage)
+                                                    @if (is_string($evidenceImage) && file_exists($evidenceImage))
+                                                        <img src="{{ $evidenceImage }}" alt="Bukti audit" style="display:inline-block; width:150px; height:105px; object-fit:cover; border:1px solid #ccc; margin-right:6px; margin-bottom:6px; vertical-align:top;">
+                                                    @endif
+                                                @endforeach
+                                            </div>
+                                            @if ($hasilEvidencePaths === [] && $hasil->evidence_path && ! in_array(strtolower(pathinfo($hasil->evidence_path, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'gif', 'webp'], true))
+                                                <div>Bukti: {{ basename($hasil->evidence_path) }}</div>
+                                            @endif
+                                        @endif
+                                    </div>
+                                @empty
+                                    <div>{{ $item->note ?: '-' }}</div>
+                                @endforelse
+                                @if ($item->evidence_path && ! $item->hasils->contains('evidence_path', $item->evidence_path))
+                                    @php
+                                        $itemEvidencePaths = $evidenceImages['item-'.$item->id] ?? [];
+                                        $itemEvidencePaths = is_string($itemEvidencePaths) ? [$itemEvidencePaths] : $itemEvidencePaths;
+                                    @endphp
+                                    <div style="display:block; margin-top:6px; margin-bottom:10px; line-height:0;">
+                                        @foreach ($itemEvidencePaths as $itemEvidenceImage)
+                                            @if (file_exists($itemEvidenceImage))
+                                                <img src="{{ $itemEvidenceImage }}" alt="Bukti audit" style="width:150px; height:105px; object-fit:cover; border:1px solid #ccc; margin-right:6px; margin-bottom:6px; vertical-align:top;">
+                                            @endif
+                                        @endforeach
+                                    </div>
+                                    @if ($itemEvidencePaths === [])
+                                        <div>Bukti: {{ basename($item->evidence_path) }}</div>
+                                    @endif
+                                @endif
+                                <div><strong><u>Status :</u></strong> <strong>{{ $statusLabels[$item->status] ?? 'Belum diperiksa' }}</strong></div>
+                            </td>
                         </tr>
-                    @endforelse
-                    <tr>
-                        <td class="record-label">Status</td>
-                        <td class="record-value status-{{ $item->status }}"><strong>{{ $statusLabels[$item->status] ?? 'Belum diperiksa' }}</strong></td>
-                    </tr>
-                </table>
-            @endforeach
+                    @endforeach
+                </tbody>
+            </table>
         @empty
-            <div class="record"><p class="record-head">Belum ada indikator verifikasi untuk audit ini.</p></div>
+            <table class="assessment-table">
+                <tbody>
+                    <tr>
+                        <td colspan="2">Belum ada indikator verifikasi untuk audit ini.</td>
+                    </tr>
+                </tbody>
+            </table>
         @endforelse
-
-        @if ($nonCompliant > 0)
-            <div class="section-title">TEMUAN AUDIT</div>
-            <ul class="findings">
-                @foreach ($items->where('status', 'non_compliant') as $item)
-                    <li><strong>{{ $item->title }}</strong> — {{ $item->note ?: 'Belum ada catatan tindak lanjut.' }}</li>
-                @endforeach
-            </ul>
-        @endif
-
-        <table class="signatures">
-            <tr>
-                <td>
-                    <div class="sign-line"></div>
-                    <div class="sign-label">{{ $audit->auditorNamesText() ?: '(Nama Auditor)' }}</div>
-                    <div class="sign-role">Auditor</div>
-                </td>
-                <td>
-                    <div class="sign-line"></div>
-                    <div class="sign-label">(Nama Pimpinan Perusahaan)</div>
-                    <div class="sign-role">{{ $audit->company->name ?: 'Pimpinan Perusahaan' }}</div>
-                </td>
-            </tr>
-        </table>
-
-        <div class="pdf-footer">
-            Status audit: <strong>{{ $audit->status === 'completed' ? 'Selesai' : 'Belum selesai' }}</strong> — Dokumen ini dihasilkan otomatis dari data verifikasi audit ISPO yang tersimpan dalam sistem pada {{ now()->locale('id')->translatedFormat('d F Y · H:i') }}.
-        </div>
     </div>
+
+    @if ($nonCompliant > 0)
+        <h2 class="section">TEMUAN AUDIT</h2>
+        <ul class="findings">
+            @foreach ($items->where('status', 'non_compliant') as $item)
+                <li><strong>{{ $item->title }}</strong> — {{ $item->note ?: 'Belum ada catatan tindak lanjut.' }}</li>
+            @endforeach
+        </ul>
+    @endif
+
 </body>
 </html>

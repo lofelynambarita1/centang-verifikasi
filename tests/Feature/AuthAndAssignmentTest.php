@@ -2,9 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ProjectRole;
+use App\Models\AuditProjectMember;
 use App\Models\Company;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AuthAndAssignmentTest extends TestCase
@@ -23,26 +27,28 @@ class AuthAndAssignmentTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_public_registration_requests_a_role_and_waits_for_admin_approval(): void
+    public function test_login_page_does_not_contain_registration_link(): void
     {
         $this->get(route('login'))
             ->assertOk()
-            ->assertSee('Belum punya akun?')
-            ->assertSee(route('register'));
+            ->assertDontSee('Belum punya akun?')
+            ->assertDontSee('Daftar akun');
+    }
 
-        $this->post(route('register.store'), [
+    public function test_registration_routes_are_disabled(): void
+    {
+        $this->get('/register')->assertNotFound();
+        $this->post('/register')->assertNotFound();
+    }
+
+    public function test_admin_can_approve_requested_role_for_preexisting_user(): void
+    {
+        $user = User::factory()->create([
             'name' => 'Auditor Baru',
             'email' => 'auditor.baru@example.com',
             'password' => 'password123',
-            'password_confirmation' => 'password123',
-            'role' => 'admin',
-        ])->assertRedirect(route('login'));
-
-        $this->assertDatabaseHas('users', [
-            'name' => 'Auditor Baru',
-            'email' => 'auditor.baru@example.com',
             'role' => 'auditor',
-            'requested_role' => 'auditor',
+            'requested_role' => 'admin',
         ]);
 
         $this->from(route('login'))->post(route('login.store'), [
@@ -56,21 +62,16 @@ class AuthAndAssignmentTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'admin']))
             ->get(route('users.index'))
             ->assertOk()
-            ->assertSee('Pengguna aktif')
-            ->assertSee('Menunggu persetujuan')
-            ->assertSee('Role ditetapkan oleh Master Admin')
-            ->assertSee('Pilih role akun')
-            ->assertSee('Setujui akun')
-            ->assertSee('Master Admin');
+            ->assertSee('Menunggu persetujuan:')
+            ->assertSee('<strong>Admin</strong>', false)
+            ->assertSee('Setujui role');
 
-        $this->post(route('users.approve-role', User::where('email', 'auditor.baru@example.com')->firstOrFail()), [
-            'role' => 'lead_audit',
-        ])
+        $this->post(route('users.approve-role', $user))
             ->assertRedirect(route('users.index'));
 
         $this->assertDatabaseHas('users', [
             'email' => 'auditor.baru@example.com',
-            'role' => 'lead_audit',
+            'role' => 'admin',
             'requested_role' => null,
         ]);
 
@@ -78,32 +79,6 @@ class AuthAndAssignmentTest extends TestCase
             'email' => 'auditor.baru@example.com',
             'password' => 'password123',
         ])->assertRedirect(route('dashboard'));
-    }
-
-    public function test_registration_page_explains_the_available_role(): void
-    {
-        $this->get(route('register'))
-            ->assertOk()
-            ->assertSee('Ajukan akun')
-            ->assertSee('beberapa perusahaan')
-            ->assertSee('Persetujuan Master Admin diperlukan.')
-            ->assertSee('Master Admin akan mengaktifkan akun dan menetapkan role.')
-            ->assertDontSee('name="role"', false);
-    }
-
-    public function test_master_admin_must_assign_a_role_when_approving_an_account(): void
-    {
-        $user = User::factory()->create(['role' => 'auditor', 'requested_role' => 'auditor']);
-
-        $this->actingAs(User::factory()->create(['role' => 'admin']))
-            ->post(route('users.approve-role', $user))
-            ->assertSessionHasErrors('role');
-
-        $this->assertDatabaseHas('users', [
-            'id' => $user->id,
-            'role' => 'auditor',
-            'requested_role' => 'auditor',
-        ]);
     }
 
     public function test_non_admin_cannot_approve_a_requested_role(): void
@@ -121,61 +96,86 @@ class AuthAndAssignmentTest extends TestCase
         ]);
     }
 
-    public function test_lead_can_assign_multiple_auditors_to_one_principle(): void
+    public function test_lead_can_assign_one_auditor_to_multiple_principles(): void
     {
         $lead = User::factory()->create(['role' => 'lead_audit']);
         $auditorOne = User::factory()->create(['role' => 'auditor']);
-        $auditorTwo = User::factory()->create(['role' => 'auditor']);
         $audit = Company::factory()->create()->audits()->create(['title' => 'Audit assignment']);
+        $audit->items()->create(['title' => '1.1.1 Legalitas', 'sort_order' => 1]);
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $lead->id,
+            'project_role' => ProjectRole::LeadAudit->value,
+        ]);
 
-        $this->actingAs($lead)->put(route('audits.assignments.update', $audit), [
+        $this->actingAs($lead)
+            ->get(route('audits.assignments.index'))
+            ->assertOk()
+            ->assertSee(route('audits.assignments.edit', $audit), false);
+
+        $this->put(route('audits.assignments.update', $audit), [
+            'lead_auditor_id' => $lead->id,
+            'team_members_present' => '1',
+            'team_members' => [$auditorOne->id],
             'assignments' => [
-                ['principle' => 1, 'users' => [$auditorOne->id, $auditorTwo->id]],
-                ['principle' => 2, 'users' => [$auditorOne->id]],
+                ['principle' => 1, 'user_id' => $auditorOne->id],
+                ['principle' => 2, 'user_id' => $auditorOne->id],
             ],
         ])->assertRedirect();
+
+        $this->get(route('audits.assignments.edit', $audit))->assertOk();
 
         $this->assertDatabaseHas('audit_principle_user', ['audit_id' => $audit->id, 'user_id' => $auditorOne->id, 'principle_number' => 1]);
-        $this->assertDatabaseHas('audit_principle_user', ['audit_id' => $audit->id, 'user_id' => $auditorTwo->id, 'principle_number' => 1]);
-        $this->assertSame(3, $audit->assignees()->count());
+        $this->assertDatabaseHas('audit_principle_user', ['audit_id' => $audit->id, 'user_id' => $auditorOne->id, 'principle_number' => 2]);
+        $this->assertSame(2, $audit->assignees()->count());
     }
 
-    public function test_one_auditor_account_can_be_assigned_to_audits_for_multiple_companies(): void
+    public function test_team_member_cannot_open_or_update_project_assignments(): void
     {
-        $lead = User::factory()->create(['role' => 'lead_audit']);
-        $auditor = User::factory()->create(['role' => 'auditor']);
-        $firstAudit = Company::factory()->create()->audits()->create(['title' => 'Audit perusahaan pertama']);
-        $secondAudit = Company::factory()->create()->audits()->create(['title' => 'Audit perusahaan kedua']);
-
-        $this->actingAs($lead)->put(route('audits.assignments.update', $firstAudit), [
-            'assignments' => [
-                ['principle' => 1, 'users' => [$auditor->id]],
-            ],
-        ])->assertRedirect();
-
-        $this->put(route('audits.assignments.update', $secondAudit), [
-            'assignments' => [
-                ['principle' => 2, 'users' => [$auditor->id]],
-            ],
-        ])->assertRedirect();
-
-        $this->assertDatabaseHas('audit_principle_user', [
-            'audit_id' => $firstAudit->id,
-            'user_id' => $auditor->id,
-            'principle_number' => 1,
+        $admin = User::factory()->create(['role' => 'admin']);
+        $lead = User::factory()->create(['role' => 'auditor']);
+        $member = User::factory()->create(['role' => 'auditor']);
+        $audit = Company::factory()->create()->audits()->create(['title' => 'Audit team member']);
+        $audit->items()->create(['title' => '1.1.1 Legalitas', 'sort_order' => 1]);
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $lead->id,
+            'project_role' => ProjectRole::LeadAudit->value,
+            'added_by' => $admin->id,
         ]);
-        $this->assertDatabaseHas('audit_principle_user', [
-            'audit_id' => $secondAudit->id,
-            'user_id' => $auditor->id,
-            'principle_number' => 2,
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $member->id,
+            'project_role' => ProjectRole::Auditor->value,
+            'added_by' => $admin->id,
         ]);
-        $this->assertSame(1, User::where('email', $auditor->email)->count());
+
+        $this->actingAs($member)
+            ->get(route('audits.assignments.index'))
+            ->assertForbidden();
+
+        $this->get(route('audits.assignments.edit', $audit))->assertForbidden();
+        $this->put(route('audits.assignments.update', $audit), [
+            'lead_auditor_id' => $member->id,
+            'team_members_present' => '1',
+            'team_members' => [],
+            'assignments' => [['principle' => 1, 'user_id' => '']],
+        ])->assertForbidden();
+
+        $this->assertDatabaseHas('audit_project_members', [
+            'audit_id' => $audit->id,
+            'user_id' => $lead->id,
+            'project_role' => ProjectRole::LeadAudit->value,
+        ]);
+        $this->assertDatabaseMissing('audit_project_members', [
+            'audit_id' => $audit->id,
+            'user_id' => $member->id,
+            'project_role' => ProjectRole::LeadAudit->value,
+        ]);
     }
 
     public function test_admin_can_open_the_auditor_assignment_menu(): void
     {
-        User::factory()->create(['role' => 'lead_audit']);
-        User::factory()->create(['role' => 'auditor']);
         $audit = Company::factory()->create()->audits()->create(['title' => 'Audit ISPO demo']);
         $audit->items()->create(['title' => '1.1.1 Legalitas usaha', 'sort_order' => 1]);
         $otherAudit = Company::factory()->create()->audits()->create(['title' => 'Audit checklist lama']);
@@ -186,19 +186,12 @@ class AuthAndAssignmentTest extends TestCase
             ->assertOk()
             ->assertSee('Penugasan auditor')
             ->assertSee('Audit ISPO demo')
-            ->assertSee('Belum dimulai')
-            ->assertSee('Penugasan prinsip')
             ->assertDontSee('Audit checklist lama')
             ->assertSee(route('audits.assignments.edit', $audit), false);
 
         $this->get(route('audits.assignments.edit', $audit))
             ->assertOk()
             ->assertSee('Kepatuhan terhadap peraturan')
-            ->assertSee('assignment-row__header', false)
-            ->assertSee('Cari nama auditor...')
-            ->assertSee('Lead Auditor')
-            ->assertSee('Prinsip 7: Peningkatan usaha berkelanjutan')
-            ->assertSee('penugasan dipilih')
             ->assertSee('Simpan penugasan');
 
         $this->get(route('audits.show', $audit))
@@ -210,15 +203,31 @@ class AuthAndAssignmentTest extends TestCase
 
     public function test_lead_auditor_can_open_the_auditor_assignment_menu(): void
     {
+        $lead = User::factory()->create(['role' => 'auditor']);
         $audit = Company::factory()->create()->audits()->create(['title' => 'Audit ISPO lead']);
         $audit->items()->create(['title' => '1.1.1 Legalitas usaha', 'sort_order' => 1]);
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $lead->id,
+            'project_role' => ProjectRole::LeadAudit->value,
+        ]);
+        $otherAudit = Company::factory()->create()->audits()->create(['title' => 'Audit proyek lain']);
+        $otherAudit->items()->create(['title' => '1.1.1 Legalitas usaha', 'sort_order' => 1]);
+        $otherLead = User::factory()->create(['role' => 'auditor']);
+        AuditProjectMember::create([
+            'audit_id' => $otherAudit->id,
+            'user_id' => $otherLead->id,
+            'project_role' => ProjectRole::LeadAudit->value,
+        ]);
 
-        $this->actingAs(User::factory()->create(['role' => 'lead_audit']))
+        $this->actingAs($lead)
             ->get(route('audits.assignments.index'))
             ->assertOk()
             ->assertSee('Penugasan auditor')
             ->assertSee('Audit ISPO lead')
-            ->assertSee(route('audits.assignments.edit', $audit), false);
+            ->assertSee('Audit proyek lain')
+            ->assertSee(route('audits.assignments.edit', $audit), false)
+            ->assertDontSee(route('audits.assignments.edit', $otherAudit), false);
     }
 
     public function test_auditor_cannot_open_the_auditor_assignment_menu(): void
@@ -242,86 +251,93 @@ class AuthAndAssignmentTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_lead_auditor_can_review_all_principles_from_the_company_name(): void
-    {
-        $company = Company::factory()->create(['name' => 'PT Audit Semua Prinsip']);
-        $audit = $company->audits()->create(['title' => 'Audit ISPO']);
-        $audit->items()->createMany([
-            ['title' => '1.1.1 Indikator prinsip satu', 'sort_order' => 1],
-            ['title' => '7.1.1 Indikator prinsip tujuh', 'sort_order' => 7],
-        ]);
-        $lead = User::factory()->create(['role' => 'lead_audit']);
-
-        $this->actingAs($lead)
-            ->get(route('companies.index'))
-            ->assertSee('href="'.route('audits.show', $audit).'"', false)
-            ->assertSee('>PT Audit Semua Prinsip</a>', false)
-            ->assertSee('>Review</a>', false);
-
-        $this->get(route('audits.show', ['audit' => $audit, 'page' => 7]))
-            ->assertSee('Indikator prinsip tujuh')
-            ->assertSee('Prinsip 7');
-    }
-
-    public function test_auditor_can_review_only_assigned_principles_from_company_name(): void
-    {
-        $company = Company::factory()->create(['name' => 'PT Audit Terbatas']);
-        $audit = $company->audits()->create(['title' => 'Audit ISPO']);
-        $audit->items()->createMany([
-            ['title' => '1.1.1 Indikator rahasia prinsip satu', 'sort_order' => 1],
-            ['title' => '2.1.1 Indikator tugas prinsip dua', 'sort_order' => 2],
-        ]);
-        $auditor = User::factory()->create(['role' => 'auditor']);
-        $audit->assignees()->attach($auditor, ['principle_number' => 2]);
-
-        $this->actingAs($auditor)
-            ->get(route('companies.index'))
-            ->assertSee('href="'.route('audits.show', $audit).'"', false)
-            ->assertSee('>PT Audit Terbatas</a>', false)
-            ->assertSee('>Review</a>', false);
-
-        $this->get(route('audits.show', $audit))
-            ->assertSee('Indikator tugas prinsip dua')
-            ->assertDontSee('Indikator rahasia prinsip satu')
-            ->assertDontSee(route('audits.show', ['audit' => $audit, 'page' => 1]), false)
-            ->assertDontSee('Cetak laporan');
-
-        $this->get(route('audits.show', ['audit' => $audit, 'page' => 1]))
-            ->assertForbidden();
-
-        $this->get(route('audits.report', $audit))
-            ->assertForbidden();
-    }
-
-    public function test_unassigned_auditor_cannot_open_review_or_see_review_links(): void
-    {
-        $company = Company::factory()->create(['name' => 'PT Belum Ditugaskan']);
-        $audit = $company->audits()->create(['title' => 'Audit ISPO']);
-        $audit->items()->create(['title' => '1.1.1 Indikator audit', 'sort_order' => 1]);
-        $auditor = User::factory()->create(['role' => 'auditor']);
-
-        $this->actingAs($auditor)
-            ->get(route('companies.index'))
-            ->assertDontSee('href="'.route('audits.show', $audit).'"', false)
-            ->assertDontSee('>Review</a>', false);
-
-        $this->get(route('audits.show', $audit))
-            ->assertForbidden();
-    }
-
     public function test_auditor_can_only_update_an_assigned_principle(): void
     {
         $auditor = User::factory()->create(['role' => 'auditor']);
+        $otherAuditor = User::factory()->create(['role' => 'auditor', 'name' => 'Auditor Prinsip Dua']);
         $audit = Company::factory()->create()->audits()->create(['title' => 'Audit permission']);
         $assignedItem = $audit->items()->create(['title' => '1.1.1 Prinsip satu', 'sort_order' => 1]);
-        $unassignedItem = $audit->items()->create(['title' => '2.1.1 Prinsip dua', 'sort_order' => 2]);
+        $unassignedItem = $audit->items()->create([
+            'title' => '2.1.1 Prinsip dua',
+            'sort_order' => 2,
+            'note' => 'Catatan dari rekan tim.',
+        ]);
+        $hasil = $unassignedItem->hasils()->create(['content' => 'Hasil dari rekan tim.', 'sort_order' => 1]);
         $audit->assignees()->attach($auditor, ['principle_number' => 1]);
+        $audit->assignees()->attach($otherAuditor, ['principle_number' => 2]);
 
         $this->actingAs($auditor)->put(route('audit-items.update', $assignedItem), ['status' => 'compliant'])
             ->assertRedirect();
         $this->assertDatabaseHas('audit_items', ['id' => $assignedItem->id, 'status' => 'compliant']);
 
+        $this->get(route('audits.show', ['audit' => $audit, 'page' => 1]))
+            ->assertOk()
+            ->assertSee(route('audit-items.update', $assignedItem), false)
+            ->assertDontSee('Mode Pratinjau');
+
+        $this->get(route('audits.show', ['audit' => $audit, 'page' => 2]))
+            ->assertOk()
+            ->assertSee('Mode Pratinjau')
+            ->assertSee('Ditugaskan kepada Auditor Prinsip Dua')
+            ->assertSee('Catatan dari rekan tim.')
+            ->assertSee('Hasil dari rekan tim.')
+            ->assertDontSee(route('audit-items.update', $unassignedItem), false)
+            ->assertDontSee(route('audit-items.hasil.store', $unassignedItem), false)
+            ->assertDontSee(route('audit-hasils.update', $hasil), false)
+            ->assertDontSee('name="evidence"', false);
+
         $this->actingAs($auditor)->put(route('audit-items.update', $unassignedItem), ['status' => 'compliant'])
             ->assertForbidden();
+    }
+
+    public function test_unassigned_auditor_cannot_submit_status_notes_or_evidence_for_another_principle(): void
+    {
+        Storage::fake('public');
+
+        $member = User::factory()->create(['role' => 'auditor']);
+        $assignedItemOwner = User::factory()->create(['role' => 'auditor']);
+        $audit = Company::factory()->create()->audits()->create(['title' => 'Audit write authorization']);
+        $item = $audit->items()->create([
+            'title' => '3.1.1 Pengelolaan lingkungan',
+            'sort_order' => 1,
+            'status' => 'pending',
+            'note' => 'Catatan awal',
+        ]);
+        $hasil = $item->hasils()->create([
+            'content' => 'Hasil awal',
+            'evidence_path' => 'audit-evidence/existing.pdf',
+            'sort_order' => 1,
+        ]);
+        Storage::disk('public')->put($hasil->evidence_path, 'existing evidence');
+        $audit->assignees()->attach($assignedItemOwner, ['principle_number' => 3]);
+
+        $this->actingAs($member)
+            ->put(route('audit-items.update', $item), ['status' => 'compliant', 'note' => 'Perubahan tidak sah'])
+            ->assertForbidden();
+
+        $this->post(route('audit-items.evidence', $item), [
+            'evidence' => UploadedFile::fake()->create('unauthorized.pdf', 10, 'application/pdf'),
+        ])->assertForbidden();
+
+        $this->post(route('audit-items.hasil.store', $item), ['content' => 'Hasil tidak sah'])
+            ->assertForbidden();
+
+        $this->put(route('audit-hasils.update', $hasil), ['content' => 'Perubahan hasil tidak sah'])
+            ->assertForbidden();
+
+        $this->delete(route('audit-hasils.destroy', $hasil))->assertForbidden();
+
+        $this->assertDatabaseHas('audit_items', [
+            'id' => $item->id,
+            'status' => 'pending',
+            'note' => 'Catatan awal',
+            'evidence_path' => null,
+        ]);
+        $this->assertDatabaseHas('audit_hasils', [
+            'id' => $hasil->id,
+            'content' => 'Hasil awal',
+            'evidence_path' => 'audit-evidence/existing.pdf',
+        ]);
+        Storage::disk('public')->assertExists('audit-evidence/existing.pdf');
     }
 }

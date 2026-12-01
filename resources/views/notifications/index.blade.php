@@ -14,84 +14,98 @@
 @endsection
 
 @section('content')
-    <p class="page-intro notification-intro">Pantau pembaruan penugasan, hasil, dan aktivitas audit Anda di satu tempat.</p>
+    @php
+        $eventLabels = [
+            'audit_created' => 'Audit',
+            'audit_completed' => 'Audit',
+            'audit_result' => 'Hasil audit',
+            'audit_result_updated' => 'Hasil audit',
+            'audit_result_deleted' => 'Hasil audit',
+            'audit_evidence_uploaded' => 'Bukti audit',
+            'audit_finding' => 'Temuan audit',
+            'checklist_review_updated' => 'Review checklist',
+            'principle_assignment' => 'Penugasan',
+            'company_created' => 'Perusahaan',
+            'company_updated' => 'Perusahaan',
+            'company_deleted' => 'Perusahaan',
+            'user_created' => 'Pengguna',
+            'user_updated' => 'Pengguna',
+            'user_deleted' => 'Pengguna',
+            'role_approved' => 'Pengguna',
+        ];
+    @endphp
 
-    <section class="notification-overview" aria-label="Ringkasan notifikasi">
-        <div class="notification-overview__item">
-            <span class="notification-overview__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
-                    <path d="M10 21h4"/>
-                </svg>
-            </span>
-            <span><strong>{{ number_format($notifications->total()) }}</strong><small>Total notifikasi</small></span>
-        </div>
-        <div class="notification-overview__item notification-overview__item--unread">
-            <span class="notification-overview__icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="m5 12 4 4L19 6"/>
-                </svg>
-            </span>
-            <span><strong>{{ number_format($unreadCount) }}</strong><small>Belum dibaca</small></span>
-        </div>
-    </section>
+    <div class="notification-page">
+        <section class="notification-overview" aria-label="Ringkasan notifikasi">
+            <div class="notification-overview__copy">
+                <span class="notification-overview__eyebrow">Aktivitas sistem</span>
+                <h2>Semua kabar penting, dalam satu tempat</h2>
+                <p>Perubahan perusahaan, audit, penugasan tim, review checklist, pengguna, serta pengingat deadline pengisian ISPO tersedia di sini.</p>
+            </div>
+            <div class="notification-overview__stats">
+                <div>
+                    <strong>{{ $notifications->total() }}</strong>
+                    <span>Total aktivitas</span>
+                </div>
+                <div class="notification-overview__unread">
+                    <strong>{{ $unreadCount }}</strong>
+                    <span>Belum dibaca</span>
+                </div>
+            </div>
+        </section>
 
-    <section class="notification-list" aria-label="Daftar notifikasi">
-        @forelse ($notifications as $notification)
-            @php $isAccountRequest = ($notification->data['event'] ?? null) === 'role_request'; @endphp
-            <article class="notification-item {{ $notification->read_at ? '' : 'notification-item--unread' }} {{ $isAccountRequest ? 'notification-item--account-request' : '' }}">
-                <span class="notification-item__icon" aria-hidden="true">
-                    @if ($isAccountRequest)
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                            <circle cx="9" cy="8" r="4"/>
-                            <path d="M3 20v-1a6 6 0 0 1 12 0v1"/>
-                            <path d="M19 8v6m-3-3h6"/>
-                        </svg>
-                    @else
+        <div class="notification-section-heading">
+            <div>
+                <h2>Aktivitas terbaru</h2>
+                <p>Urutan terbaru ditampilkan lebih dahulu.</p>
+            </div>
+        </div>
+
+        <section class="notification-list" aria-label="Daftar notifikasi">
+            @forelse ($notifications as $notification)
+                @php
+                    $event = $notification->data['event'] ?? '';
+                    $kind = $eventLabels[$event] ?? 'Pemberitahuan';
+                @endphp
+                <article class="notification-item {{ $notification->read_at ? '' : 'notification-item--unread' }}">
+                    <span class="notification-item__icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
                             <path d="M10 21h4"/>
                         </svg>
-                    @endif
-                </span>
-                <div class="notification-item__body">
-                    <div class="notification-item__heading">
-                        <h2>{{ $notification->data['title'] ?? 'Pemberitahuan' }}</h2>
-                        <span class="notification-item__new {{ $notification->read_at ? 'notification-item__new--read' : '' }}">
-                            {{ $notification->read_at ? 'Sudah dibaca' : 'Belum dibaca' }}
-                        </span>
+                    </span>
+                    <div class="notification-item__body">
+                        <div class="notification-item__heading">
+                            <span class="notification-item__category">{{ $kind }}</span>
+                            @unless ($notification->read_at)
+                                <span class="notification-item__new">Belum dibaca</span>
+                            @endunless
+                        </div>
+                        <h3>{{ $notification->data['title'] ?? 'Pemberitahuan' }}</h3>
+                        <p>{{ $notification->data['message'] ?? '' }}</p>
+                        <time datetime="{{ $notification->created_at->toIso8601String() }}">{{ $notification->created_at->locale('id')->translatedFormat('d F Y, H:i') }}</time>
                     </div>
-                    @if ($isAccountRequest)
-                        <span class="notification-item__type">Permintaan akun baru</span>
-                    @endif
-                    <p>{{ $notification->data['message'] ?? '' }}</p>
-                    <time datetime="{{ $notification->created_at->toIso8601String() }}">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="12" cy="12" r="9"/>
-                            <path d="M12 7v5l3 2"/>
+                    <form method="POST" action="{{ route('notifications.read', $notification->id) }}">
+                        @csrf
+                        <button class="btn btn--ghost btn--sm" type="submit">
+                            {{ $notification->read_at ? 'Lihat detail' : 'Buka notifikasi' }}
+                        </button>
+                    </form>
+                </article>
+            @empty
+                <div class="notification-empty">
+                    <span class="notification-empty__icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/>
+                            <path d="M10 21h4"/>
                         </svg>
-                        {{ $notification->created_at->locale('id')->translatedFormat('d M Y, H:i') }}
-                    </time>
+                    </span>
+                    <h3>Belum ada aktivitas</h3>
+                    <p>Notifikasi muncul saat aktivitas sistem berubah. Pengingat deadline dan keterlambatan pengisian ISPO akan tampil otomatis.</p>
                 </div>
-                <form class="notification-item__action" method="POST" action="{{ route('notifications.read', $notification->id) }}">
-                    @csrf
-                    <button class="btn btn--ghost btn--sm" type="submit" aria-label="Buka notifikasi: {{ $notification->data['title'] ?? 'Pemberitahuan' }}">
-                        {{ $isAccountRequest ? 'Tinjau akun' : 'Buka' }}
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M5 12h14M13 6l6 6-6 6"/>
-                        </svg>
-                    </button>
-                </form>
-            </article>
-        @empty
-            <div class="panel panel--pad">
-                <div class="empty">
-                    <strong>Belum ada notifikasi</strong>
-                    <span>Pemberitahuan penugasan dan aktivitas audit akan muncul di sini.</span>
-                </div>
-            </div>
-        @endforelse
-    </section>
+            @endforelse
+        </section>
 
-    {{ $notifications->links() }}
+        {{ $notifications->links() }}
+    </div>
 @endsection

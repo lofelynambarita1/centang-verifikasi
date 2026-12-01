@@ -1,20 +1,5 @@
 @extends('layouts.app')
 
-@php
-    $initials = function (string $name): string {
-        $words = array_values(array_filter(preg_split('/[\s]+/', trim($name))));
-        $chars = array_map(fn ($word) => strtoupper(substr($word, 0, 1)), array_slice($words, 0, 2));
-
-        return $chars ? implode('', $chars) : '?';
-    };
-    $avatarColors = ['avatar--coral', 'avatar--navy', 'avatar--mint', 'avatar--amber', 'avatar--violet'];
-    $totalItems = $stats['total_items'];
-    $metSegment = $totalItems ? $stats['met'] / $totalItems * 100 : 0;
-    $notMetSegment = $totalItems ? $stats['not_met'] / $totalItems * 100 : 0;
-    $overallPct = $totalItems ? round($stats['completed_items'] / $totalItems * 100) : 0;
-    $pendingCount = max(0, $totalItems - $stats['completed_items']);
-@endphp
-
 @section('title', 'Dashboard | Verifikasi Audit ISPO')
 @section('eyebrow', 'VERIFIKASI AUDIT ISPO')
 @section('heading', 'Dashboard')
@@ -25,24 +10,19 @@
 @section('content')
     <p class="page-intro">Ringkasan status verifikasi audit seluruh perusahaan dalam satu tampilan.</p>
 
-    <section class="panel panel--pad filter-panel" aria-label="Pencarian dan filter dashboard">
-        <form method="GET" action="{{ route('dashboard') }}" class="filter-form">
+    {{-- Pencarian --}}
+    <section class="panel panel--pad filter-panel" aria-label="Pencarian proyek audit aktif">
+        <form method="GET" action="{{ route('dashboard') }}" class="filter-form dashboard-filter-form">
             <div class="field filter-field">
-                <label for="dashboard-search">Cari perusahaan</label>
-                <input id="dashboard-search" name="search" type="search" value="{{ old('search', $filters['search'] ?? '') }}" placeholder="Nama perusahaan, industri, atau alamat">
+                <label for="dashboard-search">Cari proyek audit aktif</label>
+                <input
+                    id="dashboard-search"
+                    name="search"
+                    type="search"
+                    value="{{ old('search', $filters['search'] ?? '') }}"
+                    placeholder="Nama perusahaan, bidang usaha, atau alamat"
+                >
             </div>
-
-            <div class="field filter-field">
-                <label for="dashboard-status">Status audit</label>
-                <select id="dashboard-status" name="status">
-                    <option value="">Semua status</option>
-                    <option value="completed" {{ (($filters['status'] ?? '') === 'completed') ? 'selected' : '' }}>Selesai</option>
-                    <option value="in_progress" {{ (($filters['status'] ?? '') === 'in_progress') ? 'selected' : '' }}>Sedang berjalan</option>
-                    <option value="pending" {{ (($filters['status'] ?? '') === 'pending') ? 'selected' : '' }}>Belum mulai</option>
-                    <option value="no_audit" {{ (($filters['status'] ?? '') === 'no_audit') ? 'selected' : '' }}>Belum punya audit</option>
-                </select>
-            </div>
-
             <div class="filter-actions">
                 <button type="submit" class="btn btn--primary">Terapkan</button>
                 <a href="{{ route('dashboard') }}" class="btn btn--ghost">Reset</a>
@@ -50,12 +30,14 @@
         </form>
     </section>
 
+    {{-- Kartu statistik --}}
     <section class="stat-grid" aria-label="Ringkasan audit">
         <article class="stat-card stat-card--green">
             <div class="stat-card__icon">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="4" y="2" width="16" height="20" rx="1.5"/>
-                    <path d="M9 22v-4h6v4"/><path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>
+                    <path d="M9 22v-4h6v4"/>
+                    <path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>
                 </svg>
             </div>
             <p class="stat-card__label">Total perusahaan</p>
@@ -66,122 +48,206 @@
         <article class="stat-card stat-card--teal">
             <div class="stat-card__icon">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M22 7l-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>
+                    <path d="M22 7l-8.5 8.5-5-5L2 17"/>
+                    <path d="M16 7h6v6"/>
                 </svg>
             </div>
-            <p class="stat-card__label">Rata-rata progres</p>
-            <strong class="stat-card__value">{{ $stats['average_progress'] }}%</strong>
-            <span class="stat-card__hint">Seluruh perusahaan</span>
+            <p class="stat-card__label">Audit berjalan</p>
+            <strong class="stat-card__value">{{ $stats['in_progress'] }}</strong>
+            <span class="stat-card__hint">Sedang dalam proses verifikasi</span>
         </article>
 
         <article class="stat-card stat-card--amber">
             <div class="stat-card__icon">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 6-6"/>
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="M8 12l3 3 6-6"/>
                 </svg>
             </div>
             <p class="stat-card__label">Audit selesai</p>
             <strong class="stat-card__value">{{ $stats['completed'] }}</strong>
-            <span class="stat-card__hint">Dinyatakan 100% memenuhi</span>
+            <span class="stat-card__hint">Proyek verifikasi yang telah selesai</span>
         </article>
 
         <article class="stat-card stat-card--coral">
             <div class="stat-card__icon">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>
-                    <path d="M12 9v4"/><path d="M12 17h.01"/>
+                    <path d="M12 9v4"/>
+                    <path d="M12 17h.01"/>
                 </svg>
             </div>
-            <p class="stat-card__label">Indikator belum memenuhi</p>
+            <p class="stat-card__label">Temuan / ketidaksesuaian</p>
             <strong class="stat-card__value">{{ $stats['not_met'] }}</strong>
-            <span class="stat-card__hint">Perlu tindak lanjut</span>
+            <span class="stat-card__hint">Indikator yang perlu tindak lanjut</span>
         </article>
     </section>
 
-    <nav class="dashboard-subnav" aria-label="Bagian dashboard">
-        <a class="dashboard-subnav__link" href="#company-progress">
-            <span class="dashboard-subnav__index">01</span>
-            <span>Progres perusahaan</span>
-        </a>
-        <a class="dashboard-subnav__link" href="#indicator-summary">
-            <span class="dashboard-subnav__index">02</span>
-            <span>Status indikator</span>
-        </a>
-        <a class="dashboard-subnav__link" href="#recent-audits">
-            <span class="dashboard-subnav__index">03</span>
-            <span>Audit terkini</span>
-        </a>
-    </nav>
+    @if ($canViewAllProgress && ($filters['search'] ?? '') === '')
+        @php
+            $indicatorTotal = $stats['total_items'];
+            $metEnd = $indicatorTotal > 0 ? $stats['met_items'] / $indicatorTotal * 100 : 0;
+            $notMetEnd = $metEnd + ($indicatorTotal > 0 ? $stats['not_met_items'] / $indicatorTotal * 100 : 0);
+            $notApplicableEnd = $notMetEnd + ($indicatorTotal > 0 ? $stats['not_applicable_items'] / $indicatorTotal * 100 : 0);
+        @endphp
 
-    <div class="dash-grid">
-        <section class="panel panel--pad" id="company-progress">
+        <section class="panel panel--pad dashboard-overall" aria-labelledby="dashboard-overall-title">
             <div class="panel__head">
                 <div class="dashboard-section-heading">
                     <span class="dashboard-section-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>
+                            <path d="M12 3v9h9"/>
+                            <path d="M20.5 15A9 9 0 1 1 9 3.5"/>
                         </svg>
                     </span>
                     <div>
-                        <h2>Progres Verifikasi Perusahaan</h2>
-                        <p>Status verifikasi per auditee</p>
+                        <h2 id="dashboard-overall-title">Status Seluruh Indikator</h2>
+                        <p>Total keseluruhan penilaian</p>
                     </div>
                 </div>
-                <a class="panel__link" href="{{ route('companies.index') }}">Kelola perusahaan</a>
             </div>
 
-            <div class="table-wrap">
-                <table class="table">
-                    <thead>
-                        <tr>
-                            <th>Perusahaan</th>
-                            <th>Audit</th>
-                            <th>Progres</th>
-                            <th>Indikator</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                    @forelse ($companyRows as $row)
+            <div class="dashboard-overall__body">
+                <div
+                    class="dashboard-overall__chart"
+                    role="img"
+                    aria-label="Diagram lingkaran status indikator: Memenuhi {{ $stats['met_items'] }}, Belum memenuhi {{ $stats['not_met_items'] }}, Tidak berlaku {{ $stats['not_applicable_items'] }}, Menunggu penilaian {{ $stats['pending_items'] }}"
+                    @if ($indicatorTotal > 0)
+                        style="--dashboard-met-end: {{ $metEnd }}%; --dashboard-not-met-end: {{ $notMetEnd }}%; --dashboard-not-applicable-end: {{ $notApplicableEnd }}%;"
+                    @endif
+                >
+                    <div class="dashboard-overall__chart-center">
+                        <strong>{{ $stats['completion_percentage'] }}%</strong>
+                        <span>terverifikasi</span>
+                    </div>
+                </div>
+
+                <div class="dashboard-overall__details">
+                    <ul class="dashboard-overall__legend">
+                        @foreach ([
+                            ['key' => 'met', 'label' => 'Memenuhi', 'count' => $stats['met_items'], 'percentage' => $stats['met_percentage'], 'companies' => $statusCompanies['met']],
+                            ['key' => 'not-met', 'label' => 'Belum memenuhi', 'count' => $stats['not_met_items'], 'percentage' => $stats['not_met_percentage'], 'companies' => $statusCompanies['not_met']],
+                            ['key' => 'not-applicable', 'label' => 'Tidak berlaku', 'count' => $stats['not_applicable_items'], 'percentage' => $stats['not_applicable_percentage'], 'companies' => $statusCompanies['not_applicable']],
+                            ['key' => 'pending', 'label' => 'Menunggu penilaian', 'count' => $stats['pending_items'], 'percentage' => $stats['pending_percentage'], 'companies' => $statusCompanies['pending']],
+                        ] as $status)
+                            <li data-status="{{ $status['key'] }}">
+                                <span class="dashboard-overall__swatch dashboard-overall__swatch--{{ $status['key'] }}" aria-hidden="true"></span>
+                                <span>{{ $status['label'] }}</span>
+                                <strong>{{ $status['count'] }}</strong>
+                                <span class="dashboard-overall__percentage">{{ number_format($status['percentage'], 1) }}%</span>
+                                <details class="dashboard-overall__companies">
+                                    <summary>Perusahaan ({{ $status['companies']->count() }})</summary>
+                                    @if ($status['companies']->isNotEmpty())
+                                        <ul>
+                                            @foreach ($status['companies'] as $companyName)
+                                                <li>{{ $companyName }}</li>
+                                            @endforeach
+                                        </ul>
+                                    @else
+                                        <p>Belum ada perusahaan pada status ini.</p>
+                                    @endif
+                                </details>
+                            </li>
+                        @endforeach
+                    </ul>
+                    <p class="dashboard-overall__summary">{{ $stats['completed_items'] }} dari {{ $stats['total_items'] }} indikator telah dinilai</p>
+                </div>
+            </div>
+        </section>
+    @endif
+
+    <section class="panel panel--pad dashboard-projects" id="active-projects">
+        <div class="panel__head">
+            <div class="dashboard-section-heading">
+                <span class="dashboard-section-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>
+                    </svg>
+                </span>
+                <div>
+                    <h2>Proyek audit aktif</h2>
+                    <p>Progres indikator dan penanggung jawab tiap proyek</p>
+                </div>
+            </div>
+            @if ($canViewAllProgress)
+                <a class="panel__link" href="{{ route('audits.assignments.index') }}">Lihat penugasan</a>
+            @endif
+        </div>
+
+        <div class="table-wrap">
+            <table class="table dashboard-projects__table">
+                <thead>
+                    <tr>
+                        <th>Perusahaan dan judul audit</th>
+                        <th>Lead Auditor dan tim</th>
+                        <th>Rentang tanggal</th>
+                        <th>Progres indikator</th>
+                        <th>Aksi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($activeAudits as $audit)
                         @php
-                            $audit = $row['audit'];
-                            $statusClass = $audit?->status === 'completed' ? 'chip--done' : ($audit?->status === 'in_progress' ? 'chip--wip' : 'chip--todo');
-                            $statusLabel = $audit?->status === 'completed' ? 'Selesai' : ($audit?->status === 'in_progress' ? 'Proses verifikasi' : 'Belum mulai');
-                            $auditMeta = $audit?->auditorNamesText()
-                                ? 'Oleh '.$audit->auditorNamesText()
-                                : ($audit?->due_date?->format('d F Y') ?: 'Auditor belum ditentukan');
+                            $progressSummary = $dashboardProgress[$audit->id]['summary'];
+                            $principleProgress = $dashboardProgress[$audit->id]['principles'];
+                            $teamAuditorNames = $audit->teamAuditors()
+                                ->reject(fn ($user) => $user->id === $audit->leadMember?->user_id)
+                                ->pluck('name')
+                                ->implode(', ');
                         @endphp
                         <tr>
                             <td>
-                                <div class="cell-company">
-                                    <div class="avatar {{ $avatarColors[$loop->index % 5] }}">{{ $initials($row['company']->name) }}</div>
-                                    <div>
-                                        <strong>{{ $row['company']->name }}</strong>
-                                        <span>{{ $row['company']->industry ?: $row['company']->address ?: 'Data perusahaan belum lengkap' }}</span>
-                                    </div>
+                                <strong>{{ $audit->company->name }}</strong>
+                                <div class="cell-meta">{{ $audit->title ?: 'Audit Verifikasi ISPO' }}</div>
+                            </td>
+                            <td>
+                                <strong class="dashboard-projects__team-lead">{{ $audit->leadMember?->user?->name ?: 'Lead belum ditentukan' }}</strong>
+                                <div class="cell-meta dashboard-projects__team">Tim: {{ $teamAuditorNames ?: 'Belum ditentukan' }}</div>
+                            </td>
+                            <td class="dashboard-projects__dates">
+                                <div>{{ $audit->start_date?->translatedFormat('d M Y') ?: 'Belum ditentukan' }}</div>
+                                <div class="dashboard-projects__date-end">
+                                    {{ $audit->end_date ? 's/d '.$audit->end_date->translatedFormat('d M Y') : 'Tanggal akhir belum ditentukan' }}
                                 </div>
                             </td>
                             <td>
-                                <span class="chip {{ $statusClass }}">{{ $statusLabel }}</span>
-                                <div class="cell-meta">{{ $auditMeta }}</div>
-                            </td>
-                            <td>
-                                <div class="progress">
+                                <div class="progress dashboard-projects__progress">
                                     <div class="progress__track">
-                                        <div class="progress__bar" style="width:{{ $row['progress'] }}%"></div>
+                                        <div class="progress__bar" style="width:{{ $progressSummary['percentage'] }}%"></div>
                                     </div>
-                                    <span class="progress__pct">{{ $row['progress'] }}%</span>
+                                    <span class="progress__pct">{{ $progressSummary['percentage'] }}%</span>
                                 </div>
-                            </td>
-                            <td>
-                                <div class="cell-meta"><strong>{{ $row['verified_items'] }}</strong> / {{ $row['total_items'] }} indikator dinilai</div>
-                            </td>
-                            <td>
-                                @if ($audit && auth()->user()->canReviewAudit($audit))
-                                    <a class="link" href="{{ route('audits.show', $audit) }}">Review</a>
-                                @elseif (! $audit)
-                                    <a class="link" href="{{ route('companies.show', $row['company']) }}">Rincian</a>
+                                <div class="cell-meta"><strong>{{ $progressSummary['verified'] }}</strong> / {{ $progressSummary['total'] }} indikator selesai</div>
+                                @if ($principleProgress !== [])
+                                    <details class="dashboard-projects__principles">
+                                        <summary>Progres per prinsip</summary>
+                                        <ul>
+                                            @foreach ($principleProgress as $principle)
+                                                <li data-principle="{{ $principle['principle'] }}">
+                                                    <div class="dashboard-projects__principle-label">
+                                                        <span>Prinsip {{ $principle['principle'] }}</span>
+                                                        <strong>{{ $principle['percentage'] }}%</strong>
+                                                    </div>
+                                                    <div
+                                                        class="dashboard-projects__principle-track"
+                                                        role="progressbar"
+                                                        aria-label="Progres Prinsip {{ $principle['principle'] }}"
+                                                        aria-valuenow="{{ $principle['percentage'] }}"
+                                                        aria-valuemin="0"
+                                                        aria-valuemax="100"
+                                                        aria-valuetext="{{ $principle['verified'] }} dari {{ $principle['total'] }} indikator selesai"
+                                                    >
+                                                        <span style="width: {{ $principle['percentage'] }}%"></span>
+                                                    </div>
+                                                    <span class="dashboard-projects__principle-count">{{ $principle['verified'] }} / {{ $principle['total'] }}</span>
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    </details>
                                 @endif
+                            </td>
+                            <td class="dashboard-projects__action">
+                                <a class="btn btn--ghost btn--sm" href="{{ route('audits.show', $audit) }}">Buka</a>
                             </td>
                         </tr>
                     @empty
@@ -192,100 +258,15 @@
                                         <path d="M22 12h-6l-2 3h-4l-2-3H2"/>
                                         <path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
                                     </svg>
-                                    <strong>Belum ada perusahaan</strong>
-                                    <span>Tambahkan perusahaan (auditee) untuk memulai proses verifikasi.</span>
-                                    <a class="btn btn--primary" href="{{ route('companies.create') }}">+ Perusahaan baru</a>
+                                    <strong>Tidak ada proyek audit aktif</strong>
+                                    <span>{{ ($filters['search'] ?? '') !== '' ? 'Tidak ditemukan proyek aktif yang sesuai dengan pencarian.' : 'Proyek yang belum mulai atau sedang diverifikasi akan muncul di sini.' }}</span>
                                 </div>
                             </td>
                         </tr>
                     @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </section>
+                </tbody>
+            </table>
+        </div>
+    </section>
 
-        <aside class="dash-side">
-            <div class="panel panel--pad dashboard-summary-panel" id="indicator-summary">
-                <div class="panel__head">
-                    <div class="dashboard-section-heading">
-                        <span class="dashboard-section-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                <path d="M12 3v9l7.8 4.5"/>
-                                <circle cx="12" cy="12" r="9"/>
-                            </svg>
-                        </span>
-                        <div>
-                            <h2>Status Seluruh Indikator</h2>
-                            <p>Total keseluruhan penilaian</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="donut">
-                    <div class="donut__ring" role="img" aria-label="Ringkasan persentase indikator yang telah dinilai" style="background: conic-gradient(#14875f 0 {{ $metSegment }}%, #e0a32c {{ $metSegment }}% calc({{ $metSegment }}% + {{ $notMetSegment }}%), #e9eeeb calc({{ $metSegment }}% + {{ $notMetSegment }}%) 100%);">
-                        <div class="donut__inner">
-                            <strong>{{ $overallPct }}%</strong>
-                            <span>terverifikasi</span>
-                        </div>
-                    </div>
-                </div>
-                <ul class="legend">
-                    <li><i class="ld-green"></i>Memenuhi<strong>{{ $stats['met'] }}</strong></li>
-                    <li><i class="ld-amber"></i>Belum memenuhi<strong>{{ $stats['not_met'] }}</strong></li>
-                    <li><i class="ld-gray"></i>Menunggu penilaian<strong>{{ $pendingCount }}</strong></li>
-                </ul>
-                <div class="donut__foot">{{ $stats['completed_items'] }} dari {{ $totalItems }} indikator telah dinilai</div>
-            </div>
-
-            <div class="panel panel--pad dashboard-recent-panel" id="recent-audits">
-                <div class="panel__head">
-                    <div class="dashboard-section-heading">
-                        <span class="dashboard-section-icon" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                <circle cx="12" cy="12" r="9"/>
-                                <path d="M12 7v5l3 2"/>
-                            </svg>
-                        </span>
-                        <div>
-                            <h2>Audit terkini</h2>
-                            <p>Kegiatan verifikasi terakhir</p>
-                        </div>
-                    </div>
-                </div>
-                <div class="feed">
-                    @forelse ($audits->take(4) as $audit)
-                        @php
-                            $feedTotal = $audit->items->count();
-                            $feedVerified = $audit->items->whereIn('status', ['compliant', 'non_compliant', 'not_applicable'])->count();
-                            $feedPct = $feedTotal ? round($feedVerified / $feedTotal * 100) : 0;
-                            $feedClass = $audit->status === 'completed' ? 'chip--done' : ($audit->status === 'in_progress' ? 'chip--wip' : 'chip--todo');
-                            $feedLabel = $audit->status === 'completed' ? 'Selesai' : ($audit->status === 'in_progress' ? 'Proses verifikasi' : 'Belum mulai');
-                        @endphp
-                        @if (auth()->user()->canReviewAudit($audit))
-                            <a class="feed__item" href="{{ route('audits.show', $audit) }}">
-                        @else
-                            <div class="feed__item">
-                        @endif
-                            <div class="feed__avatar {{ $avatarColors[$loop->index % 5] }}">{{ $initials($audit->company->name) }}</div>
-                            <div class="feed__body">
-                                <strong>{{ $audit->title ?: $audit->company->name }}</strong>
-                                <span>{{ $audit->company->name }}</span>
-                            </div>
-                            <div class="feed__side">
-                                <span class="chip {{ $feedClass }}">{{ $feedLabel }}</span>
-                                <strong class="feed__pct">{{ $feedPct }}%</strong>
-                            </div>
-                        @if (auth()->user()->canReviewAudit($audit))
-                            </a>
-                        @else
-                            </div>
-                        @endif
-                    @empty
-                        <div class="feed__empty">
-                            <p>Belum ada aktivitas audit.</p>
-                        </div>
-                    @endforelse
-                </div>
-            </div>
-        </aside>
-    </div>
 @endsection

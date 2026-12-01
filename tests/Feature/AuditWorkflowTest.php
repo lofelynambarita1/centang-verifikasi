@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ProjectRole;
+use App\Models\AuditProjectMember;
 use App\Models\Company;
 use App\Models\User;
 use App\Support\IspoChecklist;
@@ -20,119 +22,29 @@ class AuditWorkflowTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'admin']));
     }
 
-    public function test_a_company_creation_copies_the_iso_checklist_into_the_new_audit(): void
+    public function test_company_creation_stores_company_master_data_and_redirects_to_companies_index(): void
     {
-        $canonical = IspoChecklist::items();
-
         $response = $this->post(route('companies.store'), [
             'name' => 'PT Test Verifikasi',
             'industry' => 'Manufaktur',
-            'address' => 'Jl. Contoh No. 1',
-            'land_area' => '1.250 ha',
-            'contact_name' => 'Dina PIC',
-            'contact_email' => 'dina@example.com',
-            'auditor_name' => 'Auditor Satu, Auditor Dua',
-            'due_date' => '2026-10-01',
-            'report_summary_paragraph_one' => 'Ringkasan kustom paragraf pertama.',
-            'report_summary_paragraph_two' => 'Ringkasan kustom paragraf kedua.',
+            'address' => 'Jl. Kebun Raya No. 10',
+            'contact_name' => 'Budi Santoso',
+            'contact_email' => 'budi@kebun.com',
+        ]);
+
+        $response->assertRedirect(route('companies.index'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('companies', [
+            'name' => 'PT Test Verifikasi',
+            'industry' => 'Manufaktur',
+            'address' => 'Jl. Kebun Raya No. 10',
+            'contact_name' => 'Budi Santoso',
+            'contact_email' => 'budi@kebun.com',
         ]);
 
         $company = Company::where('name', 'PT Test Verifikasi')->firstOrFail();
-        $audit = $company->audits()->firstOrFail();
-
-        $response->assertRedirect(route('audits.show', $audit));
-        $this->assertDatabaseHas('audits', ['company_id' => $company->id, 'status' => 'pending']);
-        $this->assertDatabaseHas('companies', [
-            'id' => $company->id,
-            'industry' => 'Manufaktur',
-            'address' => 'Jl. Contoh No. 1',
-            'land_area' => '1.250 ha',
-            'contact_name' => 'Dina PIC',
-            'contact_email' => 'dina@example.com',
-        ]);
-        $this->assertDatabaseHas('audits', [
-            'id' => $audit->id,
-            'auditor_name' => 'Auditor Satu, Auditor Dua',
-            'due_date' => '2026-10-01 00:00:00',
-            'report_summary_paragraph_one' => 'Ringkasan kustom paragraf pertama.',
-            'report_summary_paragraph_two' => 'Ringkasan kustom paragraf kedua.',
-        ]);
-        $this->assertSame(count($canonical), $audit->items()->count());
-        $this->assertSame(
-            $canonical[0]['title'],
-            $audit->items()->orderBy('sort_order')->value('title'),
-        );
-        $this->get(route('audits.show', $audit))
-            ->assertOk()
-            ->assertSee('Prinsip verifikasi')
-            ->assertSee('Prinsip 2');
-    }
-
-    public function test_company_edit_updates_company_details_and_latest_audit_information(): void
-    {
-        $company = Company::factory()->create();
-        $olderAudit = $company->audits()->create([
-            'title' => 'Audit lama',
-            'auditor_name' => 'Auditor Lama',
-            'due_date' => '2026-09-01',
-        ]);
-        $latestAudit = $company->audits()->create([
-            'title' => 'Audit terbaru',
-            'auditor_name' => 'Auditor Sebelumnya',
-            'due_date' => '2026-10-01',
-            'report_summary_paragraph_one' => 'Isi paragraf lama satu.',
-            'report_summary_paragraph_two' => 'Isi paragraf lama dua.',
-        ]);
-
-        $this->get(route('companies.edit', $company))
-            ->assertSee('>Auditor Sebelumnya</textarea>', false)
-            ->assertSee('value="2026-10-01"', false)
-            ->assertSee('>Isi paragraf lama satu.</textarea>', false)
-            ->assertSee('>Isi paragraf lama dua.</textarea>', false);
-
-        $response = $this->put(route('companies.update', $company), [
-            'name' => 'PT Perusahaan Lengkap',
-            'industry' => 'Perkebunan',
-            'address' => 'Alamat terbaru',
-            'land_area' => '2.500 ha',
-            'contact_name' => 'PIC Terbaru',
-            'contact_email' => 'pic@example.com',
-            'auditor_name' => "Auditor Satu\nAuditor Dua",
-            'due_date' => '2026-11-15',
-            'report_summary_paragraph_one' => 'Penilaian khusus untuk PT Perusahaan Lengkap.',
-            'report_summary_paragraph_two' => "Ringkasan hasil\nberlanjut di baris kedua.",
-        ]);
-
-        $response->assertRedirect(route('companies.show', $company));
-        $this->assertDatabaseHas('companies', [
-            'id' => $company->id,
-            'name' => 'PT Perusahaan Lengkap',
-            'industry' => 'Perkebunan',
-            'address' => 'Alamat terbaru',
-            'land_area' => '2.500 ha',
-            'contact_name' => 'PIC Terbaru',
-            'contact_email' => 'pic@example.com',
-        ]);
-        $this->assertDatabaseHas('audits', [
-            'id' => $latestAudit->id,
-            'auditor_name' => "Auditor Satu\nAuditor Dua",
-            'due_date' => '2026-11-15 00:00:00',
-            'report_summary_paragraph_one' => 'Penilaian khusus untuk PT Perusahaan Lengkap.',
-            'report_summary_paragraph_two' => "Ringkasan hasil\nberlanjut di baris kedua.",
-        ]);
-        $this->assertDatabaseHas('audits', [
-            'id' => $olderAudit->id,
-            'auditor_name' => 'Auditor Lama',
-            'due_date' => '2026-09-01 00:00:00',
-        ]);
-
-        $this->get(route('audits.report', $latestAudit))
-            ->assertSee('2.500 ha')
-            ->assertSee('Auditor Satu')
-            ->assertSee('Auditor Dua')
-            ->assertSee('Penilaian khusus untuk PT Perusahaan Lengkap.')
-            ->assertSee('Ringkasan hasil')
-            ->assertSee('berlanjut di baris kedua.');
+        $this->assertSame(0, $company->audits()->count());
     }
 
     public function test_sync_command_unifies_legacy_audits_with_the_reference_checklist(): void
@@ -187,19 +99,65 @@ class AuditWorkflowTest extends TestCase
             ->assertSee('Prinsip 12');
     }
 
-    public function test_audit_status_selector_offers_only_three_review_statuses(): void
+    public function test_admin_and_lead_see_progress_for_every_audit_principle(): void
     {
-        $company = Company::factory()->create();
-        $audit = $company->audits()->create(['title' => 'Audit status']);
-        $item = $audit->items()->create(['title' => 'Indikator status', 'sort_order' => 1]);
+        $audit = Company::factory()->create()->audits()->create(['title' => 'Audit Progres Prinsip']);
+        $audit->items()->createMany([
+            ['title' => '1.1.1 Legalitas', 'sort_order' => 1, 'status' => 'compliant'],
+            ['title' => '1.1.2 Perizinan', 'sort_order' => 2, 'status' => 'pending'],
+            ['title' => '2.1.1 Lingkungan', 'sort_order' => 3, 'status' => 'non_compliant'],
+        ]);
 
         $this->get(route('audits.show', $audit))
-            ->assertSee('id="status-'.$item->id.'" name="status" data-audit-status required', false)
-            ->assertDontSee('<option value="pending"', false)
-            ->assertSee('<option value="compliant"', false)
-            ->assertSee('<option value="non_compliant"', false)
-            ->assertSee('<option value="not_applicable"', false)
-            ->assertSee('<option value="" selected disabled hidden></option>', false);
+            ->assertOk()
+            ->assertSee('Progres verifikasi keseluruhan')
+            ->assertSee('Progres semua prinsip')
+            ->assertSee('data-principle="1"', false)
+            ->assertSee('data-principle="2"', false)
+            ->assertSee('aria-valuetext="1 dari 2 indikator selesai"', false)
+            ->assertSee('aria-valuetext="1 dari 1 indikator selesai"', false);
+
+        $lead = User::factory()->create(['role' => 'auditor']);
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $lead->id,
+            'project_role' => ProjectRole::LeadAudit->value,
+            'added_by' => User::factory()->create(['role' => 'admin'])->id,
+        ]);
+
+        $this->actingAs($lead)
+            ->get(route('audits.show', $audit))
+            ->assertOk()
+            ->assertSee('Progres verifikasi keseluruhan')
+            ->assertSee('Progres semua prinsip')
+            ->assertSee('data-principle="2"', false);
+    }
+
+    public function test_auditor_only_sees_progress_for_assigned_principles_on_audit_form(): void
+    {
+        $auditor = User::factory()->create(['role' => 'auditor']);
+        $audit = Company::factory()->create()->audits()->create(['title' => 'Audit Progres Auditor']);
+        $audit->items()->createMany([
+            ['title' => '1.1.1 Legalitas', 'sort_order' => 1, 'status' => 'compliant'],
+            ['title' => '1.1.2 Perizinan', 'sort_order' => 2, 'status' => 'pending'],
+            ['title' => '2.1.1 Lingkungan', 'sort_order' => 3, 'status' => 'compliant'],
+        ]);
+        $audit->assignees()->attach($auditor, ['principle_number' => 1]);
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $auditor->id,
+            'project_role' => ProjectRole::Auditor->value,
+            'added_by' => User::factory()->create(['role' => 'admin'])->id,
+        ]);
+
+        $this->actingAs($auditor)
+            ->get(route('audits.show', $audit))
+            ->assertOk()
+            ->assertSee('Progres prinsip yang ditugaskan')
+            ->assertSee('1 / 2 indikator terisi')
+            ->assertSee('data-principle="1"', false)
+            ->assertDontSee('data-principle="2"', false)
+            ->assertDontSee('Progres verifikasi keseluruhan');
     }
 
     public function test_audit_report_renders_all_checklist_items(): void
@@ -215,10 +173,427 @@ class AuditWorkflowTest extends TestCase
             ->assertSee('LAPORAN VERIFIKASI HASIL ISPO')
             ->assertSee('Indikator 1')
             ->assertSee('Indikator 7')
-            ->assertSee('Parameter tujuh');
+            ->assertSee('Parameter tujuh')
+            ->assertSee('class="report-letterhead-image"', false)
+            ->assertSee('data:image/jpeg;base64,', false)
+            ->assertDontSee('ispo-report-ending')
+            ->assertDontSee('Dokumen ini dibuat dari data verifikasi audit ISPO yang tersimpan dalam sistem.')
+            ->assertDontSee('Status audit:');
     }
 
-    public function test_audit_pdf_download_returns_a_pdf_file(): void
+    public function test_audit_report_and_show_display_only_the_five_standard_identity_rows(): void
+    {
+        $company = Company::factory()->create();
+        $audit = $company->audits()->create([
+            'title' => 'Judul audit tambahan',
+            'scope' => 'Ruang lingkup tambahan',
+            'auditor_name' => 'Auditor Utama',
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-01-07',
+        ]);
+        $labels = [
+            'Nama Perusahaan',
+            'Alamat Perusahaan',
+            'Luasan Lahan',
+            'Auditor',
+            'Tanggal Audit',
+        ];
+
+        $reportContent = $this->get(route('audits.report', $audit))
+            ->assertOk()
+            ->getContent();
+        preg_match_all('/<div><span>(.*?)<\/span><b>:/s', $reportContent, $reportLabels);
+
+        $this->assertSame($labels, array_map(
+            static fn (string $label): string => trim(strip_tags($label)),
+            $reportLabels[1],
+        ));
+
+        $showContent = $this->get(route('audits.show', $audit))
+            ->assertOk()
+            ->getContent();
+        preg_match_all('/<div class="meta-row"><span>(.*?)<\/span>/s', $showContent, $showLabels);
+
+        $this->assertSame($labels, array_map(
+            static fn (string $label): string => trim(strip_tags($label)),
+            $showLabels[1],
+        ));
+        $this->assertStringContainsString('01 Januari 2026 – 07 Januari 2026', $reportContent);
+        $this->assertStringContainsString('01 Januari 2026 – 07 Januari 2026', $showContent);
+    }
+
+    public function test_pdf_facts_table_contains_only_the_five_standard_rows(): void
+    {
+        $company = Company::factory()->create([
+            'name' => 'Perusahaan Contoh',
+            'address' => 'Jl. Contoh No. 1',
+        ]);
+        $audit = $company->audits()->create([
+            'title' => 'Audit pdf facts',
+            'auditor_name' => 'Auditor Contoh',
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-01-07',
+        ]);
+
+        $html = view('audits.pdf', [
+            'audit' => $audit->load('company'),
+            'items' => $audit->items,
+            'isIspoChecklist' => false,
+            'principles' => collect(),
+        ])->render();
+
+        $this->assertStringContainsString(
+            "body { font-family: Arial, 'DejaVu Sans', sans-serif; font-size: 10pt; color: #000; line-height: 1.5; margin: 0; }",
+            $html,
+        );
+        $this->assertStringContainsString(
+            'body, body * { color: #000000 !important; border-color: #000000 !important; }',
+            $html,
+        );
+        $this->assertStringContainsString(
+            'h1.title { text-align: center; font-size: 13pt; font-weight: bold;',
+            $html,
+        );
+        $this->assertStringContainsString(
+            'h2.section { font-size: 12pt; font-weight: bold; text-transform: uppercase; color: #000000; margin: 18px 0 8px; }',
+            $html,
+        );
+        $this->assertStringContainsString(
+            '.section-summary-heading { font-size: 10.5pt; font-weight: bold; margin: 0 0 6px; }',
+            $html,
+        );
+        $this->assertStringContainsString('p { margin: 0 0 8px; text-align: justify; }', $html);
+        $this->assertStringContainsString(
+            '<p class="section-summary-heading">RINGKASAN PENILAIAN</p>',
+            $html,
+        );
+        $this->assertStringContainsString(
+            '.auditee { text-align: center; font-size: 11pt; font-weight: bold;',
+            $html,
+        );
+        $this->assertStringContainsString(
+            'table.facts { width: 100%; border: none; border-collapse: collapse; margin-bottom: 18px; font-size: 10pt; font-weight: normal;',
+            $html,
+        );
+        $this->assertStringContainsString('size: letter portrait;', $html);
+        $this->assertStringContainsString('margin-top: 2.54cm;', $html);
+        $this->assertStringContainsString('margin-bottom: 2.54cm;', $html);
+        $this->assertStringContainsString('margin-left: 2.54cm;', $html);
+        $this->assertStringContainsString('margin-right: 2.54cm;', $html);
+        $this->assertStringContainsString(
+            ".footer { position: fixed; bottom: -1.29cm; left: 0; right: 0; height: 1cm; font-family: Arial, 'DejaVu Sans', sans-serif; text-align: right; font-size: 8.5pt; color: #000000; }",
+            $html,
+        );
+        $this->assertStringContainsString(
+            '<div class="footer">FrO. 8603/GIS-1.1</div>',
+            $html,
+        );
+        $this->assertStringContainsString(
+            '.letterhead { width: 100%; margin-top: 0; margin-bottom: 20px; text-align: center; }',
+            $html,
+        );
+        $this->assertStringContainsString('.letterhead td { vertical-align: top; }', $html);
+        $this->assertStringContainsString('.results-letterhead td { vertical-align: top; }', $html);
+        $this->assertStringContainsString(
+            '.letterhead-image { display: block; width: 92%; max-width: 95%; height: auto; margin: 0 auto; }',
+            $html,
+        );
+        $this->assertStringNotContainsString('max-height: 75px', $html);
+        $this->assertStringNotContainsString('border-bottom: 3px solid #1b2450', $html);
+        $this->assertStringNotContainsString('border-bottom: 2px solid #1b2450', $html);
+        $this->assertStringContainsString(
+            '.auditee { text-align: center; font-size: 11pt; font-weight: bold; text-transform: uppercase; margin: 0 0 16px; }',
+            $html,
+        );
+        $this->assertStringContainsString('.facts-wrapper { padding-left: 24px; }', $html);
+        $this->assertStringContainsString(
+            'table.facts { width: 100%; border: none; border-collapse: collapse;',
+            $html,
+        );
+        $this->assertStringContainsString(
+            'table.facts td { padding: 2px 0; vertical-align: top; text-align: left; }',
+            $html,
+        );
+        $this->assertStringContainsString('table.facts td.k { width: 160px; font-weight: normal; }', $html);
+        $this->assertStringContainsString('table.facts td.s { width: 15px; text-align: left; }', $html);
+        $this->assertStringContainsString('.results-page { page-break-before: always; }', $html);
+        $this->assertStringContainsString(
+            'h2.results-title { font-size: 11pt; font-weight: bold; text-transform: uppercase; text-align: left; margin: 0 0 8px; }',
+            $html,
+        );
+        $this->assertStringContainsString(
+            'table.assessment-table { width: 100%; border-collapse: collapse; border: 1px solid #000000; font-size: 9.5pt; color: #000000; }',
+            $html,
+        );
+        $this->assertStringContainsString(
+            'table.assessment-table tr { page-break-inside: avoid; }',
+            $html,
+        );
+
+        preg_match('/<table class="facts">(.*?)<\/table>/s', $html, $factsTable);
+        $this->assertArrayHasKey(1, $factsTable);
+
+        preg_match_all('/<td class="k">(.*?)<\/td>/s', $factsTable[1], $labels);
+
+        $this->assertSame([
+            'Nama Perusahaan',
+            'Alamat Perusahaan',
+            'Luasan Lahan',
+            'Auditor',
+            'Tanggal Audit',
+        ], array_map(static fn (string $label): string => trim(strip_tags($label)), $labels[1]));
+        $this->assertStringContainsString('>(PERUSAHAAN CONTOH)</div>', $html);
+        $this->assertStringContainsString('Jl. Contoh No. 1', $factsTable[1]);
+        $this->assertStringContainsString('Auditor Contoh', $factsTable[1]);
+        $this->assertStringContainsString('01 Januari 2026 – 07 Januari 2026', $factsTable[1]);
+        $this->assertStringNotContainsString('class="signatures"', $html);
+        $this->assertStringNotContainsString('(Nama Pimpinan Perusahaan)', $html);
+        $this->assertStringNotContainsString('class="footer-note"', $html);
+        $this->assertStringNotContainsString('Dokumen ini dihasilkan otomatis dari data verifikasi audit ISPO', $html);
+    }
+
+    public function test_audit_identity_shows_land_area_and_project_team_consistently_in_web_and_pdf_views(): void
+    {
+        $company = Company::factory()->create([
+            'name' => 'PT Sawit Contoh',
+            'land_area' => '1250.50',
+        ]);
+        $lead = User::factory()->create(['role' => 'auditor', 'name' => 'Ani Auditor']);
+        $teamMemberOne = User::factory()->create(['role' => 'auditor', 'name' => 'Budi Auditor']);
+        $teamMemberTwo = User::factory()->create(['role' => 'auditor', 'name' => 'Citra Auditor']);
+        $audit = $company->audits()->create([
+            'title' => 'Audit identitas',
+            'auditor_name' => 'Auditor Lama',
+        ]);
+
+        foreach ([
+            [$lead, ProjectRole::LeadAudit],
+            [$teamMemberOne, ProjectRole::Auditor],
+            [$teamMemberTwo, ProjectRole::Auditor],
+        ] as [$user, $projectRole]) {
+            AuditProjectMember::create([
+                'audit_id' => $audit->id,
+                'user_id' => $user->id,
+                'project_role' => $projectRole->value,
+            ]);
+        }
+
+        $teamAuditorNames = collect(['Budi Auditor', 'Citra Auditor']);
+        $expectedIdentity = [
+            '1.250,50 Ha',
+            'Lead Auditor:',
+            'Ani Auditor',
+            'Tim Auditor:',
+            'Budi Auditor, Citra Auditor',
+        ];
+
+        foreach (['audits.show', 'audits.report'] as $viewRoute) {
+            $content = $this->get(route($viewRoute, $audit))
+                ->assertOk()
+                ->getContent();
+
+            foreach ($expectedIdentity as $text) {
+                $this->assertStringContainsString($text, $content);
+            }
+        }
+
+        $audit->load(['company', 'items.hasils', 'findings', 'assignees', 'leadMember.user', 'members.user']);
+        $pdfHtml = view('audits.pdf', [
+            'audit' => $audit,
+            'items' => $audit->items,
+            'isIspoChecklist' => false,
+            'principles' => collect(),
+            'leadAuditor' => $lead,
+            'teamAuditorNames' => $teamAuditorNames,
+        ])->render();
+
+        foreach ($expectedIdentity as $text) {
+            $this->assertStringContainsString($text, $pdfHtml);
+        }
+    }
+
+    public function test_pdf_renders_assessment_items_as_a_two_column_hierarchical_table(): void
+    {
+        $company = Company::factory()->create();
+        $audit = $company->audits()->create(['title' => 'Audit assessment table']);
+        $item = $audit->items()->create([
+            'title' => '1.1.1 Izin lokasi dan KKPR',
+            'description' => "Memiliki izin lokasi.\nDokumen masih berlaku.",
+            'sort_order' => 1,
+            'status' => 'compliant',
+        ]);
+        $item->hasils()->create([
+            'content' => 'Dokumen telah diverifikasi.',
+            'evidence_path' => 'audits/evidence/izin.pdf',
+            'sort_order' => 0,
+        ]);
+
+        $html = view('audits.pdf', [
+            'audit' => $audit->load('company'),
+            'items' => $audit->items,
+            'isIspoChecklist' => true,
+            'principles' => collect([1 => collect([$item])]),
+        ])->render();
+
+        $resultsPage = substr($html, strpos($html, '<div class="results-page">'));
+
+        $this->assertStringContainsString('<img src="data:image/jpeg;base64,', $resultsPage);
+        $this->assertStringContainsString('<h2 class="results-title">HASIL VERIFIKASI PENILAIAN</h2>', $resultsPage);
+        $this->assertStringContainsString('<table class="assessment-table">', $resultsPage);
+        $this->assertStringContainsString('<td><strong>1.</strong></td>', $resultsPage);
+        $this->assertStringContainsString('<strong>KEPATUHAN TERHADAP PERATURAN PERUNDANGUNDANGAN</strong>', $resultsPage);
+        $this->assertStringContainsString('<td><strong>1.1</strong></td>', $resultsPage);
+        $this->assertStringContainsString('<strong>Izin Lokasi atau Kesesuaian Kegiatan Pemanfaatan Ruang</strong>', $resultsPage);
+        $this->assertStringContainsString('<td>1.1.1</td>', $resultsPage);
+        $this->assertStringContainsString('<td>Parameter</td>', $resultsPage);
+        $this->assertStringContainsString('<li>Memiliki izin lokasi.</li>', $resultsPage);
+        $this->assertStringContainsString('<li>Dokumen masih berlaku.</li>', $resultsPage);
+        $this->assertStringContainsString('<strong><u>Hasil Audit:</u></strong>', $resultsPage);
+        $this->assertStringContainsString('Dokumen telah diverifikasi.', $resultsPage);
+        $this->assertStringContainsString('Bukti: izin.pdf', $resultsPage);
+        $this->assertStringContainsString(
+            '<strong><u>Status :</u></strong> <strong>Memenuhi</strong>',
+            $resultsPage,
+        );
+    }
+
+    public function test_admin_and_project_lead_can_update_the_audit_summary(): void
+    {
+        $company = Company::factory()->create();
+        $audit = $company->audits()->create(['title' => 'Audit summary']);
+        $lead = User::factory()->create(['role' => 'auditor']);
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $lead->id,
+            'project_role' => ProjectRole::LeadAudit->value,
+        ]);
+        $summary = "Ringkasan dari admin.\nBaris kedua.";
+
+        $response = $this->from(route('audits.show', $audit))
+            ->put(route('audits.summary.update', $audit), ['summary_notes' => $summary])
+            ->assertRedirect(route('audits.show', $audit))
+            ->assertSessionHas('success');
+
+        $this->get($response->headers->get('Location'))->assertOk();
+        $this->assertSame($summary, $audit->fresh()->summary_notes);
+
+        $this->actingAs($lead)
+            ->from(route('audits.show', $audit))
+            ->put(route('audits.summary.update', $audit), ['summary_notes' => 'Ringkasan dari Lead Auditor.'])
+            ->assertRedirect(route('audits.show', $audit));
+
+        $this->assertSame('Ringkasan dari Lead Auditor.', $audit->fresh()->summary_notes);
+    }
+
+    public function test_only_admin_or_project_lead_can_view_and_update_the_audit_summary_form(): void
+    {
+        $company = Company::factory()->create();
+        $audit = $company->audits()->create(['title' => 'Audit summary authorization']);
+        $lead = User::factory()->create(['role' => 'auditor']);
+        $auditor = User::factory()->create(['role' => 'auditor']);
+        $outsider = User::factory()->create(['role' => 'auditor']);
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $lead->id,
+            'project_role' => ProjectRole::LeadAudit->value,
+        ]);
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $auditor->id,
+            'project_role' => ProjectRole::Auditor->value,
+        ]);
+
+        $this->get(route('audits.show', $audit))
+            ->assertSee('Ringkasan Penilaian Lead Auditor')
+            ->assertSee('name="summary_notes"', false);
+
+        foreach ([$auditor, $outsider] as $unauthorizedUser) {
+            $this->actingAs($unauthorizedUser)
+                ->get(route('audits.show', $audit))
+                ->assertDontSee('name="summary_notes"', false);
+
+            $this->put(route('audits.summary.update', $audit), [
+                'summary_notes' => 'Tidak boleh disimpan.',
+            ])->assertForbidden();
+        }
+
+        $this->assertNull($audit->fresh()->summary_notes);
+    }
+
+    public function test_audit_reports_render_saved_summary_notes_as_escaped_multiline_text(): void
+    {
+        $company = Company::factory()->create();
+        $audit = $company->audits()->create([
+            'title' => 'Audit PDF summary',
+            'summary_notes' => "Ringkasan <script>alert('x')</script>\nBaris kedua.",
+        ]);
+
+        $html = view('audits.pdf', [
+            'audit' => $audit->load('company'),
+            'items' => $audit->items,
+            'isIspoChecklist' => false,
+            'principles' => collect(),
+        ])->render();
+
+        $this->assertStringContainsString('Ringkasan &lt;script&gt;alert(&#039;x&#039;)&lt;/script&gt;', $html);
+        $this->assertStringContainsString('<br />', $html);
+        $this->assertStringNotContainsString('<script>alert(', $html);
+        $this->assertStringNotContainsString('Berikut ini merupakan ringkasan dari hasil penilaian', $html);
+        $this->assertStringNotContainsString('<table class="summary">', $html);
+        $this->assertStringNotContainsString('Total indikator', $html);
+        $this->assertStringContainsString('HASIL VERIFIKASI PENILAIAN', $html);
+
+        $this->get(route('audits.report', $audit))
+            ->assertOk()
+            ->assertSee('Ringkasan &lt;script&gt;alert(&#039;x&#039;)&lt;/script&gt;', false)
+            ->assertDontSee('<script>alert(', false)
+            ->assertDontSee('Berikut ini merupakan ringkasan dari hasil penilaian')
+            ->assertDontSee('Total indikator')
+            ->assertDontSee('class="report-summary"', false)
+            ->assertSee('HASIL VERIFIKASI PENILAIAN');
+
+        $reportStyles = file_get_contents(resource_path('css/app.css'));
+
+        $this->assertSame(
+            1,
+            preg_match(
+                '/\.ispo-report-body, \.ispo-report-body \* \{\s*color: #000000 !important;\s*border-color: #000000 !important;\s*\}/',
+                $reportStyles,
+            ),
+        );
+    }
+
+    public function test_audit_views_offer_preview_and_download_pdf_actions(): void
+    {
+        $company = Company::factory()->create();
+        $audit = $company->audits()->create(['title' => 'Audit report actions']);
+        $audit->items()->create([
+            'title' => '1.1.1 Izin lokasi dan KKPR',
+            'sort_order' => 1,
+            'status' => 'compliant',
+        ]);
+        $previewUrl = route('audits.pdf', $audit);
+        $downloadUrl = route('audits.pdf', ['audit' => $audit, 'download' => 1]);
+
+        $this->get(route('audits.show', $audit))
+            ->assertOk()
+            ->assertSee('Preview PDF')
+            ->assertSee('Unduh Laporan PDF')
+            ->assertDontSee('Download Word')
+            ->assertSee('target="_blank" rel="noopener noreferrer"', false)
+            ->assertSee($previewUrl, false)
+            ->assertSee($downloadUrl, false);
+
+        $this->get(route('audits.report', $audit))
+            ->assertOk()
+            ->assertSee('Preview PDF')
+            ->assertSee('Unduh Laporan PDF')
+            ->assertSee('target="_blank" rel="noopener noreferrer"', false)
+            ->assertSee($previewUrl, false)
+            ->assertSee($downloadUrl, false);
+    }
+
+    public function test_audit_pdf_preview_returns_an_inline_pdf_file(): void
     {
         $company = Company::factory()->create();
         $audit = $company->audits()->create(['title' => 'Audit pdf']);
@@ -230,37 +605,27 @@ class AuditWorkflowTest extends TestCase
         $response = $this->get(route('audits.pdf', $audit));
 
         $response->assertOk();
-        $this->assertStringContainsString('application/pdf', (string) $response->headers->get('content-type'));
+        $response->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('inline;', (string) $response->headers->get('content-disposition'));
         $this->assertStringContainsString('laporan-verifikasi-ispo-', (string) $response->headers->get('content-disposition'));
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
     }
 
-    public function test_audit_pdf_uses_the_original_letterhead_and_auditee_format(): void
+    public function test_audit_pdf_download_returns_an_attachment_when_requested(): void
     {
-        $company = Company::factory()->create(['name' => 'PT Template Verifikasi']);
-        $audit = $company->audits()->create(['title' => 'Audit template']);
+        $company = Company::factory()->create();
+        $audit = $company->audits()->create(['title' => 'Audit pdf download']);
         $audit->items()->create([
-            'title' => '1.1.1 Izin lokasi',
-            'description' => 'Dokumen izin lokasi tersedia.',
+            'title' => '1.1.1 Izin lokasi dan KKPR',
             'sort_order' => 1,
+            'status' => 'compliant',
         ]);
-        $audit->load(['company', 'items.hasils', 'findings']);
-        $items = $audit->items;
 
-        $html = view('audits.pdf', [
-            'audit' => $audit,
-            'items' => $items,
-            'isIspoChecklist' => false,
-            'principles' => collect(),
-        ])->render();
+        $response = $this->get(route('audits.pdf', ['audit' => $audit, 'download' => 1]));
 
-        $this->assertStringContainsString('class="gis-letterhead" src="data:image/jpeg;base64,', $html);
-        $this->assertStringContainsString('FrO. 8603/GIS-1.1', $html);
-        $this->assertStringContainsString('(PT TEMPLATE VERIFIKASI)', $html);
-        $this->assertStringNotContainsString('(AUDITEE / PT TEMPLATE VERIFIKASI)', $html);
-        $this->assertStringContainsString('top: 0;', $html);
-        $this->assertStringContainsString('width: 92%;', $html);
-        $this->assertStringContainsString('<col style="width: 68pt">', $html);
-        $this->assertStringContainsString('text-align: left;', $html);
+        $response->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('attachment;', (string) $response->headers->get('content-disposition'));
     }
 
     public function test_audit_pdf_download_handles_the_full_ispo_checklist(): void
@@ -284,7 +649,7 @@ class AuditWorkflowTest extends TestCase
 
     public function test_audit_pdf_ignores_overly_large_image_evidence_to_avoid_timeout(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $company = Company::factory()->create();
         $audit = $company->audits()->create(['title' => 'Audit pdf large evidence']);
@@ -296,8 +661,8 @@ class AuditWorkflowTest extends TestCase
         ]);
 
         $file = UploadedFile::fake()->image('bukti-large.jpg', 2000, 2000);
-        $path = $file->store('audit-evidence', 'public');
-        $fullPath = Storage::disk('public')->path($path);
+        $path = $file->store('audit-evidence', 'local');
+        $fullPath = Storage::disk('local')->path($path);
         file_put_contents($fullPath, str_repeat('A', 3 * 1024 * 1024));
 
         $item->hasils()->create([
@@ -311,6 +676,56 @@ class AuditWorkflowTest extends TestCase
         $response->assertOk();
         $this->assertStringContainsString('application/pdf', (string) $response->headers->get('content-type'));
         $this->assertStringNotContainsString('data:image', (string) $response->getContent());
+    }
+
+    public function test_audit_pdf_embeds_available_evidence_images_and_skips_missing_files(): void
+    {
+        Storage::fake('local');
+
+        $company = Company::factory()->create();
+        $audit = $company->audits()->create(['title' => 'Audit PDF dengan bukti']);
+        $item = $audit->items()->create([
+            'title' => '1.1.1 Izin lokasi dan KKPR',
+            'sort_order' => 1,
+            'status' => 'compliant',
+        ]);
+        $baselineResponse = $this->get(route('audits.pdf', $audit))->assertOk();
+        $baselineImageCount = substr_count((string) $baselineResponse->getContent(), '/Subtype /Image');
+
+        $imagePath = UploadedFile::fake()->image('bukti-prinsip.png')->store('audit-evidence', 'local');
+        $item->hasils()->createMany([
+            [
+                'content' => 'Foto bukti yang tersedia.',
+                'evidence_path' => $imagePath,
+                'sort_order' => 0,
+            ],
+            [
+                'content' => 'Foto bukti yang sudah hilang.',
+                'evidence_path' => 'audit-evidence/tidak-ditemukan.png',
+                'sort_order' => 1,
+            ],
+        ]);
+
+        $response = $this->get(route('audits.pdf', $audit))->assertOk();
+
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertGreaterThan(
+            $baselineImageCount,
+            substr_count((string) $response->getContent(), '/Subtype /Image'),
+        );
+
+        $hasil = $item->hasils()->where('sort_order', 0)->firstOrFail();
+        $imageFullPath = Storage::disk('local')->path($imagePath);
+        $html = view('audits.pdf', [
+            'audit' => $audit->fresh(['company', 'leadMember.user']),
+            'items' => collect([$item->fresh(['hasils'])]),
+            'isIspoChecklist' => false,
+            'principles' => collect(),
+            'evidenceImages' => ['hasil-'.$hasil->id => $imageFullPath],
+        ])->render();
+
+        $this->assertStringContainsString('<img src="'.$imageFullPath.'" alt="Bukti audit"', $html);
+        $this->assertStringNotContainsString('Bukti: '.basename($imagePath), $html);
     }
 
     public function test_audit_download_returns_one_docx_file_for_all_principles(): void
@@ -336,6 +751,14 @@ class AuditWorkflowTest extends TestCase
     {
         $company = Company::factory()->create();
         $audit = $company->audits()->create(['title' => 'Audit draft']);
+        $lead = User::factory()->create(['role' => 'auditor']);
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $lead->id,
+            'project_role' => ProjectRole::LeadAudit->value,
+        ]);
+        $this->actingAs($lead);
+
         $first = $audit->items()->create(['title' => '1.1.1 Izin lokasi', 'sort_order' => 1]);
         $second = $audit->items()->create(['title' => '2.1.1 Rencana strategis', 'sort_order' => 2]);
 
@@ -347,10 +770,18 @@ class AuditWorkflowTest extends TestCase
 
     public function test_store_hasil_audit_adds_a_result_with_evidence_and_keeps_the_draft(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $company = Company::factory()->create();
         $audit = $company->audits()->create(['title' => 'Audit hasil']);
+        $lead = User::factory()->create(['role' => 'auditor']);
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $lead->id,
+            'project_role' => ProjectRole::LeadAudit->value,
+        ]);
+        $this->actingAs($lead);
+
         $item = $audit->items()->create(['title' => '1.1.1 Izin lokasi', 'sort_order' => 1]);
 
         $this->post(route('audit-items.hasil.store', $item), [
@@ -359,17 +790,70 @@ class AuditWorkflowTest extends TestCase
         ])->assertStatus(302);
 
         $hasil = $item->hasils()->firstOrFail();
+        $this->post(route('audit-items.hasil.store', $item), [
+            'content' => 'Foto pendukung tambahan.',
+            'evidence' => UploadedFile::fake()->image('bukti-tambahan.png'),
+        ])->assertStatus(302);
+        $hasilTambahan = $item->hasils()->where('sort_order', 1)->firstOrFail();
 
         $this->assertSame('Dokumen izin lengkap dan sesuai.', $hasil->content);
-        Storage::disk('public')->assertExists($hasil->evidence_path);
-        $this->assertSame(1, $item->hasils()->count());
+        Storage::disk('local')->assertExists($hasil->evidence_path);
+        Storage::disk('local')->assertExists($hasilTambahan->evidence_path);
+        $this->assertDatabaseHas('audit_hasils', [
+            'id' => $hasil->id,
+            'audit_item_id' => $item->id,
+            'evidence_path' => $hasil->evidence_path,
+        ]);
+        $evidenceResponse = $this->get(route('audit-hasils.evidence', $hasil));
+
+        $evidenceResponse
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/jpeg');
+        $this->assertStringContainsString('private', $evidenceResponse->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-store', $evidenceResponse->headers->get('Cache-Control'));
+        $this->assertSame(2, $item->hasils()->count());
         $this->assertSame('in_progress', $audit->fresh()->status);
+    }
+
+    public function test_evidence_preview_serves_legacy_files_only_to_report_authorized_users(): void
+    {
+        Storage::fake('public');
+
+        $company = Company::factory()->create();
+        $audit = $company->audits()->create(['title' => 'Audit evidence privat']);
+        $item = $audit->items()->create(['title' => '1.1.1 Izin lokasi', 'sort_order' => 1]);
+        $hasil = $item->hasils()->create([
+            'content' => 'Bukti lama.',
+            'evidence_path' => 'audit-evidence/bukti-lama.jpg',
+            'sort_order' => 0,
+        ]);
+        Storage::disk('public')->put(
+            $hasil->evidence_path,
+            UploadedFile::fake()->image('bukti-lama.jpg')->getContent(),
+        );
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->get(route('audit-hasils.evidence', $hasil))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/jpeg');
+
+        $this->actingAs(User::factory()->create(['role' => 'auditor']))
+            ->get(route('audit-hasils.evidence', $hasil))
+            ->assertForbidden();
     }
 
     public function test_update_and_delete_hasil_audit(): void
     {
         $company = Company::factory()->create();
         $audit = $company->audits()->create(['title' => 'Audit hasil lanjutan']);
+        $lead = User::factory()->create(['role' => 'auditor']);
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $lead->id,
+            'project_role' => ProjectRole::LeadAudit->value,
+        ]);
+        $this->actingAs($lead);
+
         $item = $audit->items()->create(['title' => '1.1.1 Izin lokasi', 'sort_order' => 1]);
         $hasil = $item->hasils()->create(['content' => 'Awal', 'sort_order' => 0]);
 
@@ -382,76 +866,129 @@ class AuditWorkflowTest extends TestCase
         $this->assertSame('in_progress', $audit->fresh()->status);
     }
 
-    public function test_non_compliant_audit_results_are_highlighted_and_can_be_edited(): void
+    public function test_report_shows_every_hasil_audit_entry_and_evidence(): void
     {
+        Storage::fake('local');
+
         $company = Company::factory()->create();
-        $audit = $company->audits()->create(['title' => 'Audit temuan']);
-        $item = $audit->items()->create([
-            'title' => '1.1.1 Izin lokasi',
-            'description' => 'Dokumen izin wajib tersedia.',
-            'sort_order' => 1,
-            'status' => 'non_compliant',
-        ]);
-        $hasil = $item->hasils()->create([
-            'content' => 'Dokumen izin belum tersedia.',
-            'evidence_path' => 'audit-evidence/izin.jpg',
+        $audit = $company->audits()->create(['title' => 'Audit laporan hasil']);
+        $item = $audit->items()->create(['title' => '1.1.1 Izin lokasi', 'description' => 'Parameter satu', 'sort_order' => 1]);
+        $item->hasils()->create([
+            'content' => 'Hasil audit lapangan lengkap.',
+            'evidence_path' => 'audit-evidence/bukti-1.jpg',
             'sort_order' => 0,
         ]);
+        $missingEvidence = $item->hasils()->create([
+            'content' => 'Bukti lama yang tidak ditemukan.',
+            'evidence_path' => 'audit-evidence/bukti-tidak-ada.jpg',
+            'sort_order' => 1,
+        ]);
+
+        Storage::disk('local')->put(
+            'audit-evidence/bukti-1.jpg',
+            UploadedFile::fake()->image('bukti-1.jpg')->getContent(),
+        );
+
+        $evidenceUrl = route('audit-hasils.evidence', $item->hasils()->firstOrFail());
+
+        $this->get(route('audits.report', $audit))
+            ->assertOk()
+            ->assertSee('Hasil audit lapangan lengkap.')
+            ->assertSee('src="'.$evidenceUrl.'"', false)
+            ->assertSee('Bukti tidak tersedia: bukti-tidak-ada.jpg');
 
         $this->get(route('audits.show', $audit))
             ->assertOk()
-            ->assertSee('checklist-item--non-compliant', false)
-            ->assertSee('parameter-box--non-compliant', false)
-            ->assertSee('hasil-block--non-compliant', false)
-            ->assertSee('Tidak memenuhi · Perlu tindak lanjut.', false)
-            ->assertSee('note-box--non-compliant', false)
-            ->assertSee('Catatan hasil audit')
-            ->assertSee('Ganti bukti')
-            ->assertSee('type="file" name="evidence"', false)
-            ->assertSee('Lihat bukti tersimpan')
-            ->assertSee('Simpan perubahan')
-            ->assertSee('Hapus hasil audit')
-            ->assertSee('Dokumen izin belum tersedia.');
-
-        $this->put(route('audit-hasils.update', $hasil), ['content' => 'Izin lokasi sedang diperbaiki.'])
-            ->assertRedirect();
-
-        $this->assertDatabaseHas('audit_hasils', [
-            'id' => $hasil->id,
-            'content' => 'Izin lokasi sedang diperbaiki.',
-        ]);
+            ->assertSee('src="'.$evidenceUrl.'"', false)
+            ->assertSee('Bukti tidak tersedia')
+            ->assertDontSee(route('audit-hasils.evidence', $missingEvidence), false);
     }
 
-    public function test_non_compliant_status_highlights_results_and_compliant_status_clears_it(): void
+    public function test_report_contains_audit_identity_team_assignments_and_findings(): void
+    {
+        $company = Company::factory()->create([
+            'name' => 'PT Sawit Contoh',
+            'industry' => 'Perkebunan Kelapa Sawit',
+            'address' => 'Jalan Kebun No. 7',
+            'contact_name' => 'PIC Perusahaan',
+        ]);
+        $lead = User::factory()->create(['role' => 'auditor', 'name' => 'Lead Audit']);
+        $auditor = User::factory()->create(['role' => 'auditor', 'name' => 'Auditor Prinsip Satu']);
+        $audit = $company->audits()->create([
+            'title' => 'Surveillance 1',
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-01-07',
+            'scope' => 'Standar ISPO - Kebun & PKS',
+        ]);
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $lead->id,
+            'project_role' => ProjectRole::LeadAudit->value,
+            'added_by' => auth()->id(),
+        ]);
+        AuditProjectMember::create([
+            'audit_id' => $audit->id,
+            'user_id' => $auditor->id,
+            'project_role' => ProjectRole::Auditor->value,
+            'added_by' => auth()->id(),
+        ]);
+        $audit->assignees()->attach($auditor->id, ['principle_number' => 1]);
+        $auditItem = $audit->items()->create([
+            'title' => '1.1.1 Legalitas kebun',
+            'sort_order' => 1,
+            'status' => 'non_compliant',
+            'note' => 'Dokumen perlu diperbarui.',
+        ]);
+        $auditItem->hasils()->create([
+            'content' => 'Bukti hasil verifikasi.',
+            'sort_order' => 0,
+        ]);
+        $audit->findings()->create([
+            'note' => 'Temuan utama audit',
+            'recommendation' => 'Lengkapi dokumen pendukung.',
+        ]);
+
+        $this->actingAs($auditor)
+            ->get(route('audits.report', $audit))
+            ->assertOk()
+            ->assertSee('Unduh Laporan PDF')
+            ->assertSee('PT Sawit Contoh')
+            ->assertSee('Perkebunan Kelapa Sawit')
+            ->assertSee('Jalan Kebun No. 7')
+            ->assertSee('01 Januari 2026')
+            ->assertSee('07 Januari 2026')
+            ->assertSee('Lead Audit')
+            ->assertSee('Auditor Prinsip Satu')
+            ->assertSee('Bukti hasil verifikasi.')
+            ->assertSee('Temuan utama audit')
+            ->assertSee('Dokumen perlu diperbarui.')
+            ->assertDontSee('PIC Perusahaan')
+            ->assertDontSee('Ruang Lingkup')
+            ->assertDontSee('Surveillance 1')
+            ->assertDontSee('Standar ISPO - Kebun & PKS');
+    }
+
+    public function test_unassigned_auditor_cannot_view_another_projects_report_or_pdf(): void
     {
         $company = Company::factory()->create();
-        $audit = $company->audits()->create(['title' => 'Audit perubahan status']);
-        $item = $audit->items()->create([
-            'title' => '1.1.1 Izin lokasi',
+        $audit = $company->audits()->create(['title' => 'Audit privat']);
+        $audit->items()->create([
+            'title' => '1.1.1 Indikator',
             'sort_order' => 1,
             'status' => 'compliant',
         ]);
-        $item->hasils()->create(['content' => 'Catatan dapat diperbarui.', 'sort_order' => 0]);
+        $outsider = User::factory()->create(['role' => 'auditor']);
 
-        $this->put(route('audit-items.update', $item), ['status' => 'non_compliant'])
-            ->assertRedirect();
+        $this->actingAs($outsider)
+            ->get(route('audits.report', $audit))
+            ->assertForbidden();
 
-        $this->assertDatabaseHas('audit_items', ['id' => $item->id, 'status' => 'non_compliant']);
+        $this->get(route('audits.pdf', $audit))
+            ->assertForbidden();
+
         $this->get(route('audits.show', $audit))
-            ->assertSee('checklist-item--non-compliant', false)
-            ->assertSee('class="tab active tab--non-compliant"', false)
-            ->assertSee('terdapat indikator tidak memenuhi')
-            ->assertSee('Tidak memenuhi · Perlu tindak lanjut.')
-            ->assertSee('status-form--non-compliant', false);
-
-        $this->put(route('audit-items.update', $item), ['status' => 'compliant'])
-            ->assertRedirect();
-
-        $this->assertDatabaseHas('audit_items', ['id' => $item->id, 'status' => 'compliant']);
-        $this->get(route('audits.show', $audit))
-            ->assertDontSee('checklist-item--non-compliant', false)
-            ->assertDontSee('tab--non-compliant', false)
-            ->assertDontSee('status-form--non-compliant', false);
+            ->assertOk()
+            ->assertDontSee(route('audits.pdf', $audit), false);
     }
 
     public function test_non_compliant_indicator_marks_only_its_principle_tab(): void
@@ -476,26 +1013,5 @@ class AuditWorkflowTest extends TestCase
             ->assertSee('aria-label="Prinsip 2 · 1 indikator, terdapat indikator tidak memenuhi"', false)
             ->assertSee('tab--non-compliant', false);
         $this->assertSame(1, substr_count((string) $response->getContent(), 'tab--non-compliant'));
-    }
-
-    public function test_report_shows_every_hasil_audit_entry_and_evidence(): void
-    {
-        Storage::fake('public');
-
-        $company = Company::factory()->create();
-        $audit = $company->audits()->create(['title' => 'Audit laporan hasil']);
-        $item = $audit->items()->create(['title' => '1.1.1 Izin lokasi', 'description' => 'Parameter satu', 'sort_order' => 1]);
-        $item->hasils()->create([
-            'content' => 'Hasil audit lapangan lengkap.',
-            'evidence_path' => 'audit-evidence/bukti-1.jpg',
-            'sort_order' => 0,
-        ]);
-
-        Storage::disk('public')->put('audit-evidence/bukti-1.jpg', 'fake-image-content');
-
-        $this->get(route('audits.report', $audit))
-            ->assertOk()
-            ->assertSee('Hasil audit lapangan lengkap.')
-            ->assertSee('src="'.Storage::disk('public')->url('audit-evidence/bukti-1.jpg').'"', false);
     }
 }

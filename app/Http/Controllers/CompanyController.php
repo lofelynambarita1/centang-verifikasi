@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreCompanyRequest;
+use App\Models\CertificationProcess;
 use App\Models\Company;
-use App\Support\IspoChecklist;
+use App\Notifications\AuditSystemNotification;
+use App\Support\NotificationDispatcher;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 
 class CompanyController extends Controller
 {
@@ -16,7 +19,13 @@ class CompanyController extends Controller
      */
     public function index(): View
     {
-        return view('companies.index', ['companies' => Company::with('audits.items', 'audits.assignees')->latest()->get()]);
+        return view('companies.index', [
+            'companies' => Company::query()
+                ->with('latestAudit')
+                ->withCount('audits')
+                ->latest()
+                ->get(),
+        ]);
     }
 
     /**
@@ -24,37 +33,28 @@ class CompanyController extends Controller
      */
     public function create(): View
     {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+
         return view('companies.create');
     }
 
     /**
      * Store a newly created resource in storage.
      */
-    public function store(StoreCompanyRequest $request): RedirectResponse
+    public function store(StoreCompanyRequest $request, NotificationDispatcher $notifications): RedirectResponse
     {
-        $company = DB::transaction(function () use ($request): Company {
-            $company = Company::create($request->safe()->except([
-                'auditor_name',
-                'due_date',
-                'report_summary_paragraph_one',
-                'report_summary_paragraph_two',
-            ]));
-            $audit = $company->audits()->create([
-                'title' => 'Audit kepatuhan operasional',
-                'status' => 'pending',
-                'auditor_name' => $request->validated('auditor_name'),
-                'due_date' => $request->date('due_date'),
-                'report_summary_paragraph_one' => $request->validated('report_summary_paragraph_one'),
-                'report_summary_paragraph_two' => $request->validated('report_summary_paragraph_two'),
-            ]);
-            $audit->items()->createMany(self::checklistItems());
+        abort_unless(auth()->user()?->isAdmin(), 403);
 
-            return $company;
-        });
+        $company = Company::create($request->validated());
+        $notifications->broadcast(new AuditSystemNotification(
+            'company_created',
+            'Perusahaan baru ditambahkan',
+            "{$request->user()->name} menambahkan perusahaan {$company->name}.",
+            route('companies.show', $company, false),
+            sendMail: false,
+        ));
 
-        $audit = $company->audits()->latest()->firstOrFail();
-
-        return redirect()->route('audits.show', $audit)->with('success', 'Perusahaan dan prinsip audit berhasil dibuat.');
+        return redirect()->route('companies.index')->with('success', 'Data perusahaan berhasil disimpan.');
     }
 
     /**
@@ -62,7 +62,7 @@ class CompanyController extends Controller
      */
     public function show(Company $company): View
     {
-        return view('companies.show', ['company' => $company->load(['audits.items', 'audits.assignees'])]);
+        return view('companies.show', ['company' => $company->load(['audits.items'])]);
     }
 
     /**
@@ -70,62 +70,67 @@ class CompanyController extends Controller
      */
     public function edit(Company $company): View
     {
-        $audit = $company->audits()->latest()->orderByDesc('id')->first();
+        abort_unless(auth()->user()?->isAdmin(), 403);
 
-        return view('companies.edit', compact('company', 'audit'));
+        return view('companies.edit', compact('company'));
     }
 
     /**
      * Update the specified resource in storage.
      */
-    public function update(StoreCompanyRequest $request, Company $company): RedirectResponse
-    {
-        DB::transaction(function () use ($request, $company): void {
-            $company->update($request->safe()->except([
-                'auditor_name',
-                'due_date',
-                'report_summary_paragraph_one',
-                'report_summary_paragraph_two',
-            ]));
+    public function update(
+        StoreCompanyRequest $request,
+        Company $company,
+        NotificationDispatcher $notifications,
+    ): RedirectResponse {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+        $company->update($request->validated());
+        $notifications->broadcast(new AuditSystemNotification(
+            'company_updated',
+            'Data perusahaan diperbarui',
+            "{$request->user()->name} memperbarui data {$company->name}.",
+            route('companies.show', $company, false),
+            sendMail: false,
+        ));
 
-            $audit = $company->audits()->latest()->orderByDesc('id')->first();
-            if ($audit) {
-                $audit->update([
-                    'auditor_name' => $request->validated('auditor_name'),
-                    'due_date' => $request->date('due_date'),
-                    'report_summary_paragraph_one' => $request->validated('report_summary_paragraph_one'),
-                    'report_summary_paragraph_two' => $request->validated('report_summary_paragraph_two'),
-                ]);
-            }
-        });
-
-        return redirect()->route('companies.show', $company)->with('success', 'Data perusahaan diperbarui.');
+        return redirect()->route('companies.index')->with('success', 'Data perusahaan berhasil diperbarui.');
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Company $company): RedirectResponse
+    public function destroy(Company $company, NotificationDispatcher $notifications): RedirectResponse
     {
+        abort_unless(auth()->user()?->isAdmin(), 403);
+        $companyName = $company->name;
+        $certificationDocumentPaths = $company->certificationProcesses()
+            ->get(['summary_document_path', 'audit_correction_document_path', 'certificate_document_path'])
+            ->flatMap(fn (CertificationProcess $process) => [
+                $process->summary_document_path,
+                $process->audit_correction_document_path,
+                $process->certificate_document_path,
+            ])
+            ->filter()
+            ->all();
         $company->delete();
 
-        return redirect()->route('companies.index')->with('success', 'Perusahaan dihapus.');
-    }
-
-    /**
-     * Canonical ISPO checklist items (same 7 principles for every company),
-     * ready to be inserted into a new audit.
-     *
-     * @return array<int, array{title: string, description: ?string, sort_order: int, status: string}>
-     */
-    private static function checklistItems(): array
-    {
-        $items = [];
-
-        foreach (IspoChecklist::items() as $position => $item) {
-            $items[] = $item + ['sort_order' => $position, 'status' => 'pending'];
+        foreach ($certificationDocumentPaths as $path) {
+            if (! Storage::disk('local')->delete($path)) {
+                Log::warning('Dokumen sertifikasi gagal dihapus setelah perusahaan dihapus.', [
+                    'company_id' => $company->id,
+                    'path' => $path,
+                ]);
+            }
         }
 
-        return $items;
+        $notifications->broadcast(new AuditSystemNotification(
+            'company_deleted',
+            'Data perusahaan dihapus',
+            auth()->user()->name." menghapus data perusahaan {$companyName}.",
+            route('companies.index', [], false),
+            sendMail: false,
+        ));
+
+        return redirect()->route('companies.index')->with('success', 'Perusahaan dihapus.');
     }
 }
