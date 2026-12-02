@@ -7,6 +7,7 @@ use App\Models\Audit;
 use App\Models\AuditProjectMember;
 use App\Models\Company;
 use App\Models\User;
+use App\Support\BioenergiChecklist;
 use App\Support\HilirChecklist;
 use App\Support\IspoChecklist;
 use Database\Seeders\RoleSeeder;
@@ -176,10 +177,12 @@ class AuditProjectCreationTest extends TestCase
         $this->assertSame($expectedScope, $audit->scope);
         $this->assertSame($lead->name, $audit->auditor_name);
 
-        // Checklist ISPO otomatis dibuat sesuai ruang lingkup (Hulu atau Hilir/Bioenergi)
-        $canonicalItems = in_array($scopeCategory, ['hilir', 'bioenergi'], true)
-            ? HilirChecklist::items()
-            : IspoChecklist::items();
+        // Checklist ISPO otomatis dibuat sesuai ruang lingkup (Hulu, Hilir, atau Bioenergi)
+        $canonicalItems = match ($scopeCategory) {
+            'hilir' => HilirChecklist::items(),
+            'bioenergi' => BioenergiChecklist::items(),
+            default => IspoChecklist::items(),
+        };
         $canonicalCount = count($canonicalItems);
         $this->assertGreaterThan(0, $canonicalCount);
         $this->assertSame($canonicalCount, $audit->items()->count());

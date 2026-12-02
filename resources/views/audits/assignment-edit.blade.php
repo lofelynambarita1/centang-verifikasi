@@ -28,15 +28,17 @@
     @endif
 
     @php
-        $principleTitles = [
-            1 => 'Kepatuhan terhadap peraturan',
-            2 => 'Praktik perkebunan yang baik',
-            3 => 'Lingkungan hidup dan keanekaragaman hayati',
-            4 => 'Tanggung jawab ketenagakerjaan',
-            5 => 'Tanggung jawab sosial masyarakat',
-            6 => 'Transparansi',
-            7 => 'Peningkatan usaha berkelanjutan',
-        ];
+        $principleTitles = $audit->usesThreePrinciples()
+            ? $audit->principleTitles()
+            : [
+                1 => 'Kepatuhan terhadap peraturan',
+                2 => 'Praktik perkebunan yang baik',
+                3 => 'Lingkungan hidup dan keanekaragaman hayati',
+                4 => 'Tanggung jawab ketenagakerjaan',
+                5 => 'Tanggung jawab sosial masyarakat',
+                6 => 'Transparansi',
+                7 => 'Peningkatan usaha berkelanjutan',
+            ];
 
         $savedMemberIds = $audit->members->where('project_role', \App\Enums\ProjectRole::Auditor)->pluck('user_id')->all();
         $selectedMemberIds = collect(old('team_members', $savedMemberIds))
@@ -50,7 +52,7 @@
             <div>
                 <span class="assignment-panel__eyebrow">Pengaturan proyek</span>
                 <h2 id="assignment-panel-title">Atur tim dan penanggung jawab prinsip</h2>
-                <p>Tentukan satu Lead Auditor, pilih auditor anggota tim, lalu tetapkan penanggung jawab untuk Prinsip ISPO 1–7. Lead Auditor otomatis menjadi bagian dari tim dan tidak perlu dipilih kembali.</p>
+                <p>Tentukan satu Lead Auditor, pilih auditor anggota tim, lalu tetapkan penanggung jawab untuk Prinsip 1–{{ $audit->principleCount() }}. Lead Auditor otomatis menjadi bagian dari tim dan tidak perlu dipilih kembali.</p>
             </div>
             <span class="role-badge role-badge--lead_audit">Admin / Lead audit</span>
         </div>
@@ -87,7 +89,7 @@
                     <strong><span>02</span> Tim Auditor Proyek</strong>
                 </legend>
                 <p class="assignment-row__description">
-                    Lead Auditor yang dipilih pada bagian 01 otomatis masuk ke tim. Centang hanya auditor tambahan yang akan ditugaskan pada Prinsip 1–7.
+                    Lead Auditor yang dipilih pada bagian 01 otomatis masuk ke tim. Centang hanya auditor tambahan yang akan ditugaskan pada Prinsip 1–{{ $audit->principleCount() }}.
                     @if (auth()->user()->isAdmin())
                         Atur deadline setiap anggota, termasuk Lead Auditor, untuk memantau ketepatan waktu pengerjaan.
                     @endif

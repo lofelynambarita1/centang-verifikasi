@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <title>Laporan Verifikasi Hasil ISPO | {{ $audit->company->name }}</title>
+    <title>{{ $audit->reportTitle() }} | {{ $audit->company->name }}</title>
     <style>
         @page {
             size: letter portrait;
@@ -64,8 +64,8 @@
             'not_applicable' => 'NA',
             'pending' => 'Belum diperiksa',
         ];
-        $principleTitles = $audit->isHilir() ? \App\Support\HilirChecklist::principles() : config('ispo.principles', []);
-        $criteriaMap = $audit->isHilir() ? \App\Support\HilirChecklist::criteria() : config('ispo.criteria', []);
+        $principleTitles = $audit->principleTitles();
+        $criteriaMap = $audit->criteriaMap();
         $logoPath = public_path('images/logo-gis-kop.jpg');
         $logoContents = is_file($logoPath) ? file_get_contents($logoPath) : false;
         $logoDataUri = $logoContents !== false
@@ -94,14 +94,16 @@
         </div>
     @endif
 
-    <h1 class="title">{{ $audit->isHilir() ? 'LAPORAN VERIFIKASI HASIL USAHA BIOENERGI KELAPA SAWIT' : 'LAPORAN VERIFIKASI HASIL ISPO' }}</h1>
+    <h1 class="title">{{ $audit->reportTitle() }}</h1>
     <div class="auditee">({{ strtoupper($audit->company->name) }})</div>
 
     <div class="facts-wrapper">
         <table class="facts">
             <tr><td class="k">Nama Perusahaan</td><td class="s">:</td><td>{{ $audit->company->name ?: '-' }}</td></tr>
             <tr><td class="k">Alamat Perusahaan</td><td class="s">:</td><td>{{ $audit->company->address ?: '-' }}</td></tr>
-            <tr><td class="k">Luasan Lahan</td><td class="s">:</td><td>{{ $audit->company->land_area !== null ? number_format((float) $audit->company->land_area, 2, ',', '.') . ' Ha' : '-' }}</td></tr>
+            @unless ($audit->isHilir())
+                <tr><td class="k">Luasan Lahan</td><td class="s">:</td><td>{{ $audit->company->land_area !== null ? number_format((float) $audit->company->land_area, 2, ',', '.') . ' Ha' : '-' }}</td></tr>
+            @endunless
             <tr>
                 <td class="k">Auditor</td><td class="s">:</td>
                 <td>
@@ -121,13 +123,15 @@
         </table>
     </div>
 
-    <h2 class="section">I. HASIL PENILAIAN</h2>
+    <h2 class="section">{{ $audit->isHilir() ? 'HASIL PENILAIAN' : 'I. HASIL PENILAIAN' }}</h2>
     <p class="section-summary-heading">RINGKASAN PENILAIAN</p>
-    <p>@if (filled($audit->summary_notes))
-        {!! nl2br(e($audit->summary_notes)) !!}
+    @if (filled($audit->summary_notes))
+        <p>{!! nl2br(e($audit->summary_notes)) !!}</p>
     @else
-        Dalam kegiatan penilaian/ audit ISPO Tahap 2 ini ditemukan beberapa ketidaksesuaian yang terkait dengan persyaratan yang ditetapkan oleh {{ $audit->isHilir() ? 'Peraturan Menteri Energi Dan Sumber Daya Mineral Republik Indonesia Nomor 3 Tahun 2026 Tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia Terhadap Usaha Bioenergi Kelapa Sawit' : 'Peraturan Menteri Pertanian Nomor 33 Tahun 2025 tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia terhadap Usaha Perkebunan Kelapa Sawit' }}. Ketidaksesuaian tersebut dicatat dalam daftar untuk perbaikan, dan kemudian saat ini pihak {{ $audit->company->name ?: 'perusahaan' }} telah melakukan tindakan perbaikan untuk pemenuhan ketidaksesuaian tersebut seluruhnya.
-    @endif</p>
+        @foreach ($audit->defaultSummaryParagraphs() as $paragraph)
+            <p>{{ $paragraph }}</p>
+        @endforeach
+    @endif
     <div class="results-page">
         @if ($logoDataUri)
             <div class="results-letterhead">
@@ -166,15 +170,17 @@
 
                     @foreach ($group as $item)
                         @php
-                            preg_match('/^(\d+\.\d+\.\d+)\s*(.*)$/s', $item->title, $parts);
-                            $code = $parts[1] ?? $loop->iteration;
-                            $indicatorTitle = $parts[2] ?? $item->title;
-                            $criteriaCode = $audit->isHilir() ? \App\Support\HilirChecklist::criteriaCode($item->title) : \App\Support\IspoChecklist::criteriaCode($item->title);
+                            $parsedIndicator = \App\Models\Audit::parseIndicatorTitle($item->title);
+                            $code = $parsedIndicator['code'] ?? $loop->iteration;
+                            $indicatorTitle = $parsedIndicator['title'];
+                            $criteriaCode = $audit->criteriaCodeFor($item->title);
                             $criteriaInfo = $criteriaCode ? ($criteriaMap[$criteriaCode] ?? null) : null;
-                            $parameters = preg_split('/\r\n|\r|\n/', trim((string) $item->description)) ?: [];
+                            $verificationMethod = $audit->verificationMethodFor($item->title);
+                            $rawParameters = preg_split('/\r\n|\r|\n/', trim((string) $item->description)) ?: [];
+                            $rawParameters = array_values(array_filter(array_map('trim', $rawParameters), fn (string $parameter): bool => $parameter !== ''));
                             $parameters = array_values(array_filter(array_map(
                                 fn (string $parameter): string => trim(preg_replace('/^\s*\d+[.)]\s*/', '', $parameter)),
-                                $parameters,
+                                $rawParameters,
                             ), fn (string $parameter): bool => $parameter !== ''));
                         @endphp
 
@@ -193,13 +199,17 @@
                         @endif
 
                         <tr>
-                            <td>{{ $code }}</td>
+                            <td>{{ $audit->isHilir() ? $code.' Indikator' : $code }}</td>
                             <td>{{ $indicatorTitle }}</td>
                         </tr>
                         <tr>
-                            <td>Parameter</td>
+                            <td>{{ $audit->isHilir() ? '' : 'Parameter' }}</td>
                             <td>
-                                @if ($parameters !== [])
+                                @if ($audit->isHilir() && $rawParameters !== [])
+                                    @foreach ($rawParameters as $parameterLine)
+                                        <div>{{ $parameterLine }}</div>
+                                    @endforeach
+                                @elseif ($parameters !== [])
                                     <ol>
                                         @foreach ($parameters as $parameter)
                                             <li>{{ $parameter }}</li>
@@ -210,6 +220,12 @@
                                 @endif
                             </td>
                         </tr>
+                        @if ($verificationMethod !== null)
+                            <tr>
+                                <td>Metode Verifikasi</td>
+                                <td>{{ $verificationMethod }}</td>
+                            </tr>
+                        @endif
                         <tr>
                             <td></td>
                             <td>

@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Laporan Verifikasi Hasil ISPO | {{ $audit->company->name }}</title>
+    <title>{{ $audit->reportTitle() }} | {{ $audit->company->name }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="ispo-report-body">
     @php
         $items = $audit->items->sortBy('sort_order')->values();
-        $principleTitles = config('ispo.principles', []);
-        $criteriaMap = config('ispo.criteria', []);
+        $principleTitles = $audit->principleTitles();
+        $criteriaMap = $audit->criteriaMap();
         $logoPath = public_path('images/logo-gis-kop.jpg');
         $logoContents = is_file($logoPath) ? file_get_contents($logoPath) : false;
         $logoDataUri = $logoContents !== false
@@ -27,7 +27,7 @@
         $auditDate = $audit->start_date && $audit->end_date
             ? $audit->start_date->locale('id')->translatedFormat('d F Y').' – '.$audit->end_date->locale('id')->translatedFormat('d F Y')
             : ($audit->due_date?->locale('id')->translatedFormat('d F Y') ?: '-');
-        $principleAuditors = collect(range(1, 7))->mapWithKeys(fn (int $number) => [
+        $principleAuditors = collect($audit->principleNumbers())->mapWithKeys(fn (int $number) => [
             $number => $audit->assignees
                 ->filter(fn ($user) => (int) $user->pivot->principle_number === $number)
                 ->pluck('name')
@@ -60,13 +60,15 @@
         @endif
 
         <section class="ispo-report-cover">
-            <h2>LAPORAN VERIFIKASI HASIL ISPO</h2>
+            <h2>{{ $audit->reportTitle() }}</h2>
             <h3>({{ strtoupper($audit->company->name ?: 'AUDITEE/NAMA KLIEN') }})</h3>
 
             <div class="report-facts">
                 <div><span>Nama Perusahaan</span><b>:</b><strong>{{ $audit->company->name ?: '-' }}</strong></div>
                 <div><span>Alamat Perusahaan</span><b>:</b><strong>{{ $audit->company->address ?: '-' }}</strong></div>
-                <div><span>Luasan Lahan</span><b>:</b><strong>{{ $audit->company->land_area !== null ? number_format((float) $audit->company->land_area, 2, ',', '.') . ' Ha' : '-' }}</strong></div>
+                @unless ($audit->isHilir())
+                    <div><span>Luasan Lahan</span><b>:</b><strong>{{ $audit->company->land_area !== null ? number_format((float) $audit->company->land_area, 2, ',', '.') . ' Ha' : '-' }}</strong></div>
+                @endunless
                 <div><span>Auditor</span><b>:</b><div>
                         <div>Lead Auditor: {{ $leadAuditor?->name ?? $audit->auditor_name ?? '-' }}</div>
                         @if ($teamAuditorNames->isNotEmpty())
@@ -80,18 +82,13 @@
             <div class="report-introduction">
                 <h4>I. HASIL PENILAIAN</h4>
                 <h5>RINGKASAN PENILAIAN</h5>
-                <p>
-                    @if (filled($audit->summary_notes))
-                        {!! nl2br(e($audit->summary_notes)) !!}
-                    @else
-                        Dalam kegiatan penilaian/ audit ISPO Tahap 2 ini ditemukan beberapa ketidaksesuaian yang
-                        terkait dengan persyaratan yang ditetapkan oleh aturan ISPO dalam Peraturan Menteri Pertanian
-                        Nomor 33 Tahun 2025 tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia terhadap Usaha
-                        Perkebunan Kelapa Sawit. Ketidaksesuaian tersebut dicatat dalam daftar untuk perbaikan, dan
-                        kemudian saat ini pihak {{ $audit->company->name ?: 'perusahaan' }} telah melakukan tindakan
-                        perbaikan untuk pemenuhan ketidaksesuaian tersebut seluruhnya.
-                    @endif
-                </p>
+                @if (filled($audit->summary_notes))
+                    <p>{!! nl2br(e($audit->summary_notes)) !!}</p>
+                @else
+                    @foreach ($audit->defaultSummaryParagraphs() as $paragraph)
+                        <p>{{ $paragraph }}</p>
+                    @endforeach
+                @endif
             </div>
         </section>
 
@@ -104,7 +101,7 @@
                     <tr><th>Prinsip</th><th>Auditor</th></tr>
                 </thead>
                 <tbody>
-                    @foreach (range(1, 7) as $principleNumber)
+                    @foreach ($audit->principleNumbers() as $principleNumber)
                         <tr>
                             <td>{{ $principleNumber }}. {{ $principleTitles[$principleNumber] ?? '' }}</td>
                             <td>{{ $principleAuditors[$principleNumber]->join(', ') ?: '-' }}</td>
@@ -120,11 +117,12 @@
 
                 @foreach ($group as $item)
                     @php
-                        preg_match('/^(\d+\.\d+\.\d+)\s*(.*)$/s', $item->title, $indicatorParts);
-                        $indicatorCode = $indicatorParts[1] ?? $loop->iteration;
-                        $indicatorTitle = $indicatorParts[2] ?? $item->title;
-                        $criteriaCode = \App\Support\IspoChecklist::criteriaCode($item->title);
+                        $parsedIndicator = \App\Models\Audit::parseIndicatorTitle($item->title);
+                        $indicatorCode = $parsedIndicator['code'] ?? $loop->iteration;
+                        $indicatorTitle = $parsedIndicator['title'];
+                        $criteriaCode = $audit->criteriaCodeFor($item->title);
                         $criteriaInfo = $criteriaCode ? ($criteriaMap[$criteriaCode] ?? null) : null;
+                        $verificationMethod = $audit->verificationMethodFor($item->title);
                     @endphp
 
                     @if ($criteriaInfo && $criteriaCode !== $previousCriteria)
@@ -136,13 +134,19 @@
                     @endif
 
                     <article class="verification-record">
-                        <div class="record-index">{{ $indicatorCode }}</div>
+                        <div class="record-index">{{ $audit->isHilir() ? $indicatorCode.' Indikator' : $indicatorCode }}</div>
                         <div class="record-content">
                             <h3>{{ $indicatorTitle }}</h3>
                             <div class="record-row">
                                 <div class="record-label">Parameter</div>
                                 <div class="record-value">{!! nl2br(e($item->description ?: 'Tersedia dokumen dan bukti pendukung sesuai persyaratan.')) !!}</div>
                             </div>
+                            @if ($verificationMethod !== null)
+                                <div class="record-row">
+                                    <div class="record-label">Metode Verifikasi</div>
+                                    <div class="record-value">{{ $verificationMethod }}</div>
+                                </div>
+                            @endif
                             <div class="record-row">
                                 <div class="record-label"><strong><u>Hasil Audit:</u></strong></div>
                                 <div class="record-value">

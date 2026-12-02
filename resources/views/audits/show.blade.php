@@ -17,7 +17,7 @@
 
 @section('title', 'Verifikasi Audit | '.$audit->company->name)
 @section('eyebrow', 'VERIFIKASI')
-@section('heading', 'Verifikasi audit ISPO')
+@section('heading', $audit->verificationHeading())
 
 @section('actions')
     <div class="page-actions">
@@ -107,7 +107,9 @@
         <div class="hero__body audit-identity">
             <div class="meta-row"><span>Nama Perusahaan</span><b>:</b><strong>{{ $audit->company->name ?: '-' }}</strong></div>
             <div class="meta-row"><span>Alamat Perusahaan</span><b>:</b><strong>{{ $audit->company->address ?: '-' }}</strong></div>
-            <div class="meta-row"><span>Luasan Lahan</span><b>:</b><strong>{{ $audit->company->land_area !== null ? number_format((float) $audit->company->land_area, 2, ',', '.') . ' Ha' : '-' }}</strong></div>
+            @unless ($audit->isHilir())
+                <div class="meta-row"><span>Luasan Lahan</span><b>:</b><strong>{{ $audit->company->land_area !== null ? number_format((float) $audit->company->land_area, 2, ',', '.') . ' Ha' : '-' }}</strong></div>
+            @endunless
             <div class="meta-row"><span>Auditor</span><b>:</b>
                 <div>
                     <div><strong>Lead Auditor:</strong> {{ $audit->leadMember?->user?->name ?? $audit->auditor_name ?? '-' }}</div>
@@ -160,7 +162,7 @@
                     @method('PUT')
                     <div class="field">
                         <label for="summary_notes">Ringkasan Penilaian</label>
-                        <textarea class="note-box" id="summary_notes" name="summary_notes" rows="6" maxlength="10000" placeholder="Dalam kegiatan penilaian/ audit ISPO ini ditemukan beberapa ketidaksesuaian yang terkait dengan persyaratan yang ditetapkan oleh aturan ISPO dalam Peraturan Menteri Pertanian Nomor 33 Tahun 2025 tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia terhadap Usaha Perkebunan Kelapa Sawit...">{{ old('summary_notes', $audit->summary_notes) }}</textarea>
+                        <textarea class="note-box" id="summary_notes" name="summary_notes" rows="6" maxlength="10000" placeholder="{{ implode("\n\n", $audit->defaultSummaryParagraphs()) }}">{{ old('summary_notes', $audit->summary_notes) }}</textarea>
                         @error('summary_notes')
                             <span class="form-error" role="alert">{{ $message }}</span>
                         @enderror
@@ -230,34 +232,27 @@
 
     <section class="checklist-block" aria-label="Prinsip verifikasi">
         @php
-            $principleTitles = $audit->isHilir() ? \App\Support\HilirChecklist::principles() : [
-                1 => 'KEPATUHAN TERHADAP PERATURAN PERUNDANG-UNDANGAN',
-                2 => 'PENERAPAN PRAKTEK PERKEBUNAN YANG BAIK',
-                3 => 'PENGELOLAAN LINGKUNGAN HIDUP, SUMBER DAYA ALAM, DAN KEANEKARAGAMAN HAYATI',
-                4 => 'TANGGUNG JAWAB KETENAGAKERJAAN',
-                5 => 'TANGGUNG JAWAB SOSIAL DAN PEMBERDAYAAN EKONOMI MASYARAKAT',
-                6 => 'PENERAPAN TRANSPARANSI',
-                7 => 'PENINGKATAN USAHA SECARA BERKELANJUTAN',
-            ];
+            $principleTitles = $audit->principleTitles();
             $activePrinciple = $isIspoChecklist ? $currentPage : 1;
         @endphp
         <div class="principle-head">
             <span class="num">Prinsip {{ $activePrinciple }}</span>
-            <h2>{{ $principleTitles[$activePrinciple] }}</h2>
+            <h2>{{ $principleTitles[$activePrinciple] ?? '' }}</h2>
         </div>
 
         @php
-            $criteriaMap = $audit->isHilir() ? \App\Support\HilirChecklist::criteria() : config('ispo.criteria', []);
+            $criteriaMap = $audit->criteriaMap();
             $previousCriteria = null;
         @endphp
 
         @forelse ($items as $item)
             @php
-                preg_match('/^(\d+\.\d+\.\d+)\s*(.*)$/s', $item->title, $indicatorParts);
-                $indicatorCode = $indicatorParts[1] ?? $loop->iteration;
-                $indicatorTitle = $indicatorParts[2] ?? $item->title;
-                $criteriaCode = $isIspoChecklist ? ($audit->isHilir() ? \App\Support\HilirChecklist::criteriaCode($item->title) : \App\Support\IspoChecklist::criteriaCode($item->title)) : null;
+                $parsedIndicator = \App\Models\Audit::parseIndicatorTitle($item->title);
+                $indicatorCode = $parsedIndicator['code'] ?? $loop->iteration;
+                $indicatorTitle = $parsedIndicator['title'];
+                $criteriaCode = $isIspoChecklist ? $audit->criteriaCodeFor($item->title) : null;
                 $criteriaInfo = $criteriaCode ? ($criteriaMap[$criteriaCode] ?? null) : null;
+                $verificationMethod = $audit->verificationMethodFor($item->title);
                 $statusLabel = $item->status === 'compliant' ? 'Memenuhi' : ($item->status === 'non_compliant' ? 'Tidak memenuhi' : ($item->status === 'not_applicable' ? 'NA' : 'Belum diperiksa'));
                 $statusClass = $item->status === 'compliant' ? 'chip--done' : ($item->status === 'non_compliant' ? 'chip--red' : ($item->status === 'not_applicable' ? 'chip--todo' : 'chip--todo'));
                 $canEditItem = $canEditAllItems || $editablePrinciples->contains($item->principleNumber());
@@ -295,6 +290,12 @@
                             <div class="parameter-label">Parameter</div>
                             <div class="parameter-body">{!! nl2br(e($item->description ?: 'Tersedia dokumen dan bukti pendukung sesuai persyaratan.')) !!}</div>
                         </div>
+                        @if ($verificationMethod !== null)
+                            <div class="parameter-box parameter-box--method">
+                                <div class="parameter-label">Metode Verifikasi</div>
+                                <div class="parameter-body">{{ $verificationMethod }}</div>
+                            </div>
+                        @endif
 
                         <div class="hasil-block">
                             <div class="hasil-head">
@@ -465,12 +466,12 @@
                 @endif
 
                 @if ($isIspoChecklist)
-                    <span>Prinsip {{ $currentPage }} dari 7</span>
+                    <span>Prinsip {{ $currentPage }} dari {{ $audit->principleCount() }}</span>
                 @else
                     <span>Halaman {{ $currentPage }} dari {{ $items->lastPage() }} prinsip</span>
                 @endif
 
-                @if ($currentPage < ($isIspoChecklist ? 7 : $items->lastPage()))
+                @if ($currentPage < ($isIspoChecklist ? $audit->principleCount() : $items->lastPage()))
                     <a class="btn btn--ghost btn--sm" href="{{ route('audits.show', ['audit' => $audit, 'page' => $currentPage + 1]) }}">Prinsip berikutnya</a>
                 @else
                     <button type="button" class="btn btn--ghost btn--sm" disabled>Prinsip berikutnya</button>

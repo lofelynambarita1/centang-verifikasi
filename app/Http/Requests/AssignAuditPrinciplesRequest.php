@@ -27,6 +27,8 @@ class AssignAuditPrinciplesRequest extends FormRequest
      */
     public function rules(): array
     {
+        $audit = $this->route('audit');
+        $maxPrinciple = $audit instanceof Audit ? $audit->principleCount() : 7;
         $auditorRule = Rule::exists('users', 'id')
             ->whereNull('requested_role')
             ->whereNot('role', 'admin');
@@ -43,7 +45,7 @@ class AssignAuditPrinciplesRequest extends FormRequest
             ],
             'member_deadlines.*' => ['nullable', 'date'],
             'assignments' => ['required', 'array'],
-            'assignments.*.principle' => ['required', 'integer', 'between:1,7'],
+            'assignments.*.principle' => ['required', 'integer', "between:1,{$maxPrinciple}"],
             'assignments.*.user_id' => ['nullable', 'integer', $auditorRule],
         ];
     }

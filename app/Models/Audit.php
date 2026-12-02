@@ -3,6 +3,9 @@
 namespace App\Models;
 
 use App\Enums\ProjectRole;
+use App\Support\BioenergiChecklist;
+use App\Support\HilirChecklist;
+use App\Support\IspoChecklist;
 use Database\Factories\AuditFactory;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -16,6 +19,8 @@ class Audit extends Model
 {
     /** @use HasFactory<AuditFactory> */
     use HasFactory;
+
+    public const INDICATOR_CODE_PATTERN = '/^(\d+\.\d+(?:\.[a-z])?\.\d+(?:\.\d+)?)\s*(.*)$/s';
 
     protected $fillable = [
         'company_id', 'title', 'status', 'auditor_name', 'due_date', 'start_date', 'end_date', 'scope', 'ruang_lingkup', 'summary_notes', 'completed_at',
@@ -152,6 +157,161 @@ class Audit extends Model
 
     public function isHilir(): bool
     {
-        return $this->ruang_lingkup === 'hilir';
+        return $this->ruang_lingkup === 'hilir' || ($this->ruang_lingkup === null && $this->scope === 'hilir');
+    }
+
+    public function isBioenergi(): bool
+    {
+        return $this->ruang_lingkup === 'bioenergi' || ($this->ruang_lingkup === null && $this->scope === 'bioenergi');
+    }
+
+    public function usesThreePrinciples(): bool
+    {
+        return $this->isHilir() || $this->isBioenergi();
+    }
+
+    public function principleCount(): int
+    {
+        return $this->usesThreePrinciples() ? 3 : 7;
+    }
+
+    /**
+     * @return array<int, int>
+     */
+    public function principleNumbers(): array
+    {
+        return range(1, $this->principleCount());
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function principleTitles(): array
+    {
+        if ($this->isHilir()) {
+            return HilirChecklist::principles();
+        }
+
+        if ($this->isBioenergi()) {
+            return BioenergiChecklist::principles();
+        }
+
+        return IspoChecklist::principles();
+    }
+
+    /**
+     * @return array<string, array{title: string, description?: string}>
+     */
+    public function criteriaMap(): array
+    {
+        if ($this->isHilir()) {
+            return HilirChecklist::criteria();
+        }
+
+        if ($this->isBioenergi()) {
+            return BioenergiChecklist::criteria();
+        }
+
+        return IspoChecklist::criteria();
+    }
+
+    public function criteriaCodeFor(?string $title): ?string
+    {
+        if ($this->isHilir()) {
+            return HilirChecklist::criteriaCode($title);
+        }
+
+        if ($this->isBioenergi()) {
+            return BioenergiChecklist::criteriaCode($title);
+        }
+
+        return IspoChecklist::criteriaCode($title);
+    }
+
+    public function verificationMethodFor(?string $title): ?string
+    {
+        if ($this->isHilir()) {
+            return HilirChecklist::verificationMethod($title);
+        }
+
+        if ($this->isBioenergi()) {
+            return BioenergiChecklist::verificationMethod($title);
+        }
+
+        return null;
+    }
+
+    public function reportTitle(): string
+    {
+        if ($this->isHilir()) {
+            return 'LAPORAN VERIFIKASI HASIL USAHA INDUSTRI HILIR KELAPA SAWIT';
+        }
+
+        if ($this->isBioenergi()) {
+            return 'LAPORAN VERIFIKASI HASIL USAHA BIOENERGI KELAPA SAWIT';
+        }
+
+        return 'LAPORAN VERIFIKASI HASIL ISPO';
+    }
+
+    public function verificationHeading(): string
+    {
+        if ($this->isHilir()) {
+            return 'Verifikasi audit Industri Hilir Kelapa Sawit';
+        }
+
+        if ($this->isBioenergi()) {
+            return 'Verifikasi audit Bioenergi Kelapa Sawit';
+        }
+
+        return 'Verifikasi audit ISPO';
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function defaultSummaryParagraphs(): array
+    {
+        $companyName = $this->company?->name ?: 'perusahaan';
+
+        if ($this->isHilir()) {
+            return [
+                "Dalam kegiatan penilaian/ audit Hasil Usaha Industri Hilir Tahap 2 ini ditemukan beberapa ketidaksesuaian yang terkait dengan persyaratan yang ditetapkan oleh aturan Industri Hilir dalam Peraturan Menteri Perindustrian Republik Indonesia Nomor 38 Tahun 2025 Tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia Terhadap Industri Hilir Kelapa Sawit. Ketidaksesuaian tersebut dicatat dalam daftar untuk perbaikan, dan kemudian saat ini pihak {$companyName} telah melakukan Tindakan perbaikan untuk pemenuhan ketidaksesuaian tersebut seluruhnya.",
+                'Berikut ini merupakan ringkasan dari hasil penilaian yang dibuat Prinsip, Kriteria dan indikator Industri Hilir seperti yang ditetapkan Peraturan Menteri Perindustrian Republik Indonesia Nomor 38 Tahun 2025 Tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia Terhadap Industri Hilir Kelapa Sawit.',
+            ];
+        }
+
+        if ($this->isBioenergi()) {
+            return [
+                "Dalam kegiatan penilaian/ audit ISPO Tahap 2 ini ditemukan beberapa ketidaksesuaian yang terkait dengan persyaratan yang ditetapkan oleh Peraturan Menteri Energi Dan Sumber Daya Mineral Republik Indonesia Nomor 3 Tahun 2026 Tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia Terhadap Usaha Bioenergi Kelapa Sawit. Ketidaksesuaian tersebut dicatat dalam daftar untuk perbaikan, dan kemudian saat ini pihak {$companyName} telah melakukan tindakan perbaikan untuk pemenuhan ketidaksesuaian tersebut seluruhnya.",
+            ];
+        }
+
+        return [
+            "Dalam kegiatan penilaian/ audit ISPO Tahap 2 ini ditemukan beberapa ketidaksesuaian yang terkait dengan persyaratan yang ditetapkan oleh aturan ISPO dalam Peraturan Menteri Pertanian Nomor 33 Tahun 2025 tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia terhadap Usaha Perkebunan Kelapa Sawit. Ketidaksesuaian tersebut dicatat dalam daftar untuk perbaikan, dan kemudian saat ini pihak {$companyName} telah melakukan tindakan perbaikan untuk pemenuhan ketidaksesuaian tersebut seluruhnya.",
+        ];
+    }
+
+    /**
+     * @return array{code: ?string, title: string}
+     */
+    public static function parseIndicatorTitle(string $title): array
+    {
+        if (preg_match(self::INDICATOR_CODE_PATTERN, $title, $matches) === 1) {
+            return [
+                'code' => $matches[1],
+                'title' => $matches[2],
+            ];
+        }
+
+        return [
+            'code' => null,
+            'title' => $title,
+        ];
+    }
+
+    public static function matchesIndicatorCode(?string $title): bool
+    {
+        return $title !== null && preg_match(self::INDICATOR_CODE_PATTERN, $title) === 1;
     }
 }

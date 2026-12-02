@@ -59,10 +59,10 @@ class DashboardController extends Controller
                     ->filter(fn (AuditItem $item): bool => in_array($item->principleNumber(), $assignedPrinciples, true))
                     ->values();
             $isIspoChecklist = $audit->items->contains(
-                fn (AuditItem $item): bool => preg_match('/^[1-7]\.\d+\.\d+/', $item->title) === 1,
+                fn (AuditItem $item): bool => Audit::matchesIndicatorCode($item->title),
             );
             $principleNumbers = $isIspoChecklist
-                ? ($canViewAllProgress ? range(1, 7) : $assignedPrinciples)
+                ? ($canViewAllProgress ? $audit->principleNumbers() : $assignedPrinciples)
                 : [];
 
             return [$audit->id => [

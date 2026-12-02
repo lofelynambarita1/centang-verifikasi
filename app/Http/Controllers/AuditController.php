@@ -15,6 +15,7 @@ use App\Models\Company;
 use App\Models\User;
 use App\Notifications\AuditSystemNotification;
 use App\Support\AuditProgressSummary;
+use App\Support\BioenergiChecklist;
 use App\Support\HilirChecklist;
 use App\Support\IspoChecklist;
 use App\Support\NotificationDispatcher;
@@ -71,12 +72,16 @@ class AuditController extends Controller
                 'end_date' => $validated['end_date'],
                 'due_date' => $validated['end_date'],
                 'scope' => $scope,
-                'ruang_lingkup' => $validated['scope_category'] === 'hilir' || $validated['scope_category'] === 'bioenergi' ? 'hilir' : 'hulu',
+                'ruang_lingkup' => $validated['scope_category'],
                 'auditor_name' => $leadAuditor->name,
             ]);
 
-            // Buat checklist kriteria ISPO terkait secara otomatis (7 prinsip)
-            $checklistItems = $audit->ruang_lingkup === 'hilir' ? HilirChecklist::items() : IspoChecklist::items();
+            // Buat checklist kriteria sesuai ruang lingkup (Hulu 7 prinsip, Hilir/Bioenergi 3 prinsip)
+            $checklistItems = match ($audit->ruang_lingkup) {
+                'hilir' => HilirChecklist::items(),
+                'bioenergi' => BioenergiChecklist::items(),
+                default => IspoChecklist::items(),
+            };
             $items = collect($checklistItems)
                 ->map(fn (array $item, int $pos): array => $item + [
                     'sort_order' => $pos,
@@ -124,7 +129,7 @@ class AuditController extends Controller
             ->latest()
             ->get()
             ->filter(fn (Audit $audit): bool => $audit->items->contains(
-                fn (AuditItem $item): bool => preg_match('/^[1-7]\.\d+\.\d+/', $item->title) === 1,
+                fn (AuditItem $item): bool => Audit::matchesIndicatorCode($item->title),
             ))
             ->values();
 
@@ -143,7 +148,7 @@ class AuditController extends Controller
             'members.user:id,name,email,role',
         ]);
         abort_unless($audit->items->contains(
-            fn (AuditItem $item): bool => preg_match('/^[1-7]\.\d+\.\d+/', $item->title) === 1,
+            fn (AuditItem $item): bool => Audit::matchesIndicatorCode($item->title),
         ), 404);
 
         $availableAuditors = User::query()
@@ -189,7 +194,7 @@ class AuditController extends Controller
         $canDownloadReport = $user !== null && $audit->userCanAccessReport($user);
         $allItems = $audit->items()->with('hasils')->get();
         $evidenceUrls = $this->evidenceUrls($allItems);
-        $isIspoChecklist = $allItems->contains(fn (AuditItem $item): bool => preg_match('/^\d+\.\d+\.\d+/', $item->title) === 1);
+        $isIspoChecklist = $allItems->contains(fn (AuditItem $item): bool => Audit::matchesIndicatorCode($item->title));
         $assignedPrinciples = $user === null
             ? []
             : $audit->assignees
@@ -205,15 +210,15 @@ class AuditController extends Controller
                 ->filter(fn (AuditItem $item): bool => in_array($item->principleNumber(), $assignedPrinciples, true))
                 ->values();
         $visiblePrinciples = $isIspoChecklist
-            ? ($canViewAllProgress ? range(1, $audit->isHilir() ? 3 : 7) : $assignedPrinciples)
+            ? ($canViewAllProgress ? $audit->principleNumbers() : $assignedPrinciples)
             : [];
         $progressSummary = AuditProgressSummary::forItems($progressItems);
 
         if ($isIspoChecklist) {
-            $principles = collect(range(1, 3))->mapWithKeys(function (int $number) use ($allItems): array {
+            $principles = collect($audit->principleNumbers())->mapWithKeys(function (int $number) use ($allItems): array {
                 return [$number => $allItems->filter(fn (AuditItem $item): bool => (int) $item->title === $number)->values()];
             });
-            $currentPage = max(1, min(request()->integer('page', 1), $audit->isHilir() ? 3 : 7));
+            $currentPage = max(1, min(request()->integer('page', 1), $audit->principleCount()));
             $items = $principles->get($currentPage, collect());
         } else {
             $principles = collect();
@@ -791,7 +796,7 @@ class AuditController extends Controller
             'members.user',
         ]);
         $items = $audit->items;
-        $isIspoChecklist = $items->contains(fn (AuditItem $item): bool => preg_match('/^\d+\.\d+\.\d+/', $item->title) === 1);
+        $isIspoChecklist = $items->contains(fn (AuditItem $item): bool => Audit::matchesIndicatorCode($item->title));
         $evidenceImages = [];
 
         foreach ($items as $item) {
@@ -823,11 +828,11 @@ class AuditController extends Controller
         }
 
         $principles = $isIspoChecklist
-            ? collect(range(1, $audit->isHilir() ? 3 : 7))->mapWithKeys(fn (int $number): array => [
+            ? collect($audit->principleNumbers())->mapWithKeys(fn (int $number): array => [
                 $number => $items->filter(fn (AuditItem $item): bool => (int) $item->title === $number)->values(),
             ])
             : collect();
-        $principleSummaries = collect(range(1, $audit->isHilir() ? 3 : 7))->mapWithKeys(function (int $number) use ($items): array {
+        $principleSummaries = collect($audit->principleNumbers())->mapWithKeys(function (int $number) use ($items): array {
             $principleItems = $items->filter(fn (AuditItem $item): bool => $item->principleNumber() === $number);
 
             return [$number => [
@@ -838,7 +843,7 @@ class AuditController extends Controller
                 'pending' => $principleItems->where('status', 'pending')->count(),
             ]];
         });
-        $principleAuditors = collect(range(1, $audit->isHilir() ? 3 : 7))->mapWithKeys(fn (int $number): array => [
+        $principleAuditors = collect($audit->principleNumbers())->mapWithKeys(fn (int $number): array => [
             $number => $audit->assignees
                 ->filter(fn (User $user): bool => (int) $user->pivot->principle_number === $number)
                 ->pluck('name')
@@ -965,7 +970,7 @@ class AuditController extends Controller
     {
         $audit->load(['company', 'items.hasils']);
         $items = $audit->items;
-        $isIspoChecklist = $items->contains(fn (AuditItem $item): bool => preg_match('/^\d+\.\d+\.\d+/', $item->title) === 1);
+        $isIspoChecklist = $items->contains(fn (AuditItem $item): bool => Audit::matchesIndicatorCode($item->title));
         $compliant = $items->where('status', 'compliant')->count();
         $nonCompliant = $items->where('status', 'non_compliant')->count();
         $notApplicable = $items->where('status', 'not_applicable')->count();
@@ -977,15 +982,7 @@ class AuditController extends Controller
             'not_applicable' => 'NA',
             'pending' => 'Belum diperiksa',
         ];
-        $principleTitles = [
-            1 => 'KEPATUHAN TERHADAP PERATURAN PERUNDANG-UNDANGAN',
-            2 => 'PENERAPAN PRAKTEK PERKEBUNAN YANG BAIK',
-            3 => 'PENGELOLAAN LINGKUNGAN HIDUP, SUMBER DAYA ALAM, DAN KEANEKARAGAMAN HAYATI',
-            4 => 'TANGGUNG JAWAB KETENAGAKERJAAN',
-            5 => 'TANGGUNG JAWAB SOSIAL DAN PEMBERDAYAAN EKONOMI MASYARAKAT',
-            6 => 'PENERAPAN TRANSPARANSI',
-            7 => 'PENINGKATAN USAHA SECARA BERKELANJUTAN',
-        ];
+        $principleTitles = $audit->principleTitles();
 
         $document = new PhpWord;
         $document->setDefaultFontName('Arial');
@@ -995,7 +992,7 @@ class AuditController extends Controller
         $section->addText('PT. GLOBAL INSPEKSI SERTIFIKASI', ['bold' => true, 'size' => 17, 'color' => '08755F']);
         $section->addText('Inspection & Certification Body', ['italic' => true, 'size' => 10, 'color' => '666666']);
         $section->addTextBreak(1);
-        $section->addText('LAPORAN VERIFIKASI HASIL ISPO', ['bold' => true, 'size' => 14], ['alignment' => 'center']);
+        $section->addText($audit->reportTitle(), ['bold' => true, 'size' => 14], ['alignment' => 'center']);
         $section->addText('('.strtoupper($audit->company->name ?: 'AUDITEE / NAMA KLIEN').')', ['size' => 12], ['alignment' => 'center']);
         $section->addTextBreak(1);
 
@@ -1004,7 +1001,9 @@ class AuditController extends Controller
             'Alamat Perusahaan' => $audit->company->address ?: '-',
             'Bidang Usaha' => $audit->company->industry ?: '-',
             'Auditor' => $audit->auditorNamesText() ?: '-',
-            'Tanggal Audit' => $audit->due_date?->locale('id')->translatedFormat('d F Y') ?: '-',
+            'Tanggal Audit' => $audit->start_date && $audit->end_date
+                ? ($audit->start_date->locale('id')->translatedFormat('d F Y').' – '.$audit->end_date->locale('id')->translatedFormat('d F Y'))
+                : ($audit->due_date?->locale('id')->translatedFormat('d F Y') ?: '-'),
         ];
         $factTable = $section->addTable(['borderSize' => 0, 'cellMargin' => 70]);
         foreach ($facts as $label => $value) {
@@ -1017,8 +1016,13 @@ class AuditController extends Controller
 
         $section->addText('I. HASIL PENILAIAN', ['bold' => true, 'size' => 12, 'color' => '08755F']);
         $section->addText('Ringkasan Penilaian', ['bold' => true, 'size' => 10]);
-        $section->addText('Dalam kegiatan penilaian atau audit ISPO tahap 2 ini ditemukan beberapa ketidaksesuaian yang terkait dengan persyaratan yang ditetapkan oleh aturan ISPO dalam Peraturan Menteri Pertanian Nomor 33 Tahun 2025 tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia terhadap Usaha Perkebunan Kelapa Sawit. Ketidaksesuaian tersebut dicatat dalam daftar untuk perbaikan, dan pihak '.($audit->company->name ?: 'perusahaan').' telah melakukan tindakan perbaikan untuk pemenuhan ketidaksesuaian tersebut.');
-        $section->addText('Berikut merupakan ringkasan hasil penilaian berdasarkan prinsip, kriteria, dan indikator ISPO yang berlaku.');
+        if (filled($audit->summary_notes)) {
+            $section->addText($audit->summary_notes);
+        } else {
+            foreach ($audit->defaultSummaryParagraphs() as $paragraph) {
+                $section->addText($paragraph);
+            }
+        }
 
         $summaryTable = $section->addTable(['borderSize' => 6, 'borderColor' => 'D9E5DF', 'cellMargin' => 70]);
         $summaryTable->addRow();
@@ -1034,7 +1038,7 @@ class AuditController extends Controller
         $section->addText('II. HASIL VERIFIKASI PENILAIAN', ['bold' => true, 'size' => 12, 'color' => '08755F']);
 
         $groups = $isIspoChecklist
-            ? collect(range(1, $audit->isHilir() ? 3 : 7))->mapWithKeys(fn (int $number): array => [
+            ? collect($audit->principleNumbers())->mapWithKeys(fn (int $number): array => [
                 $number => $items->filter(fn (AuditItem $item): bool => (int) $item->title === $number)->values(),
             ])
             : collect([0 => $items->values()]);
@@ -1057,12 +1061,17 @@ class AuditController extends Controller
             $position = 0;
             foreach ($group as $item) {
                 $position++;
-                preg_match('/^(\d+\.\d+\.\d+)\s*(.*)$/s', $item->title, $parts);
+                $parsedIndicator = Audit::parseIndicatorTitle($item->title);
+                $verificationMethod = $audit->verificationMethodFor($item->title);
 
                 $table->addRow();
                 $table->addCell(600)->addText((string) $position);
-                $table->addCell(4600)->addText(($parts[1] ?? $position).' '.($parts[2] ?? $item->title));
-                $table->addCell(2600)->addText($item->description ?: '-');
+                $table->addCell(4600)->addText(($parsedIndicator['code'] ?? $position).' '.$parsedIndicator['title']);
+                $parameterCell = $table->addCell(2600);
+                $parameterCell->addText($item->description ?: '-');
+                if ($verificationMethod !== null) {
+                    $parameterCell->addText('Metode Verifikasi: '.$verificationMethod, ['italic' => true, 'size' => 8, 'color' => '444444']);
+                }
 
                 $hasilCell = $table->addCell(2000);
                 if ($item->hasils->isEmpty()) {

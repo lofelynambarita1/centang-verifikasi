@@ -2107,6 +2107,7 @@ img, svg { vertical-align: middle; }
 .checklist-body { flex: 1; min-width: 0; }
 .checklist-gist { margin: 1px 0 14px; font-size: 16px; font-weight: 800; color: var(--text); line-height: 1.5; }
 .parameter-box { border: 1px solid #d9dde5; border-radius: 9px; background: #f0f1f4; padding: 14px 16px; margin-bottom: 16px; }
+.parameter-box--method { background: #eef5fb; border-color: #c8ddf0; padding: 11px 16px; }
 .parameter-label { color: var(--primary); font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 7px; }
 .parameter-body { color: var(--muted); font-size: 14px; line-height: 1.7; }
 
