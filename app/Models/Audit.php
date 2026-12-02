@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ProjectRole;
 use App\Support\BioenergiChecklist;
 use App\Support\HilirChecklist;
+use App\Support\HuluPekebunChecklist;
 use App\Support\IspoChecklist;
 use Database\Factories\AuditFactory;
 use Illuminate\Database\Eloquent\Collection;
@@ -165,6 +166,11 @@ class Audit extends Model
         return $this->ruang_lingkup === 'bioenergi' || ($this->ruang_lingkup === null && $this->scope === 'bioenergi');
     }
 
+    public function isHuluPekebun(): bool
+    {
+        return $this->ruang_lingkup === 'hulu_pekebun';
+    }
+
     public function usesThreePrinciples(): bool
     {
         return $this->isHilir() || $this->isBioenergi();
@@ -172,6 +178,10 @@ class Audit extends Model
 
     public function principleCount(): int
     {
+        if ($this->isHuluPekebun()) {
+            return 5;
+        }
+
         return $this->usesThreePrinciples() ? 3 : 7;
     }
 
@@ -196,6 +206,10 @@ class Audit extends Model
             return BioenergiChecklist::principles();
         }
 
+        if ($this->isHuluPekebun()) {
+            return HuluPekebunChecklist::principles();
+        }
+
         return IspoChecklist::principles();
     }
 
@@ -212,6 +226,10 @@ class Audit extends Model
             return BioenergiChecklist::criteria();
         }
 
+        if ($this->isHuluPekebun()) {
+            return HuluPekebunChecklist::criteria();
+        }
+
         return IspoChecklist::criteria();
     }
 
@@ -223,6 +241,10 @@ class Audit extends Model
 
         if ($this->isBioenergi()) {
             return BioenergiChecklist::criteriaCode($title);
+        }
+
+        if ($this->isHuluPekebun()) {
+            return HuluPekebunChecklist::criteriaCode($title);
         }
 
         return IspoChecklist::criteriaCode($title);
@@ -238,6 +260,10 @@ class Audit extends Model
             return BioenergiChecklist::verificationMethod($title);
         }
 
+        if ($this->isHuluPekebun()) {
+            return HuluPekebunChecklist::verificationMethod($title);
+        }
+
         return null;
     }
 
@@ -251,6 +277,10 @@ class Audit extends Model
             return 'LAPORAN VERIFIKASI HASIL USAHA BIOENERGI KELAPA SAWIT';
         }
 
+        if ($this->isHuluPekebun()) {
+            return 'LAPORAN VERIFIKASI HASIL ISPO TERHADAP USAHA PERKEBUNAN KELAPA SAWIT UNTUK PEKEBUN';
+        }
+
         return 'LAPORAN VERIFIKASI HASIL ISPO';
     }
 
@@ -262,6 +292,10 @@ class Audit extends Model
 
         if ($this->isBioenergi()) {
             return 'Verifikasi audit Bioenergi Kelapa Sawit';
+        }
+
+        if ($this->isHuluPekebun()) {
+            return 'Verifikasi audit ISPO untuk Pekebun';
         }
 
         return 'Verifikasi audit ISPO';
@@ -284,6 +318,12 @@ class Audit extends Model
         if ($this->isBioenergi()) {
             return [
                 "Dalam kegiatan penilaian/ audit ISPO Tahap 2 ini ditemukan beberapa ketidaksesuaian yang terkait dengan persyaratan yang ditetapkan oleh Peraturan Menteri Energi Dan Sumber Daya Mineral Republik Indonesia Nomor 3 Tahun 2026 Tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia Terhadap Usaha Bioenergi Kelapa Sawit. Ketidaksesuaian tersebut dicatat dalam daftar untuk perbaikan, dan kemudian saat ini pihak {$companyName} telah melakukan tindakan perbaikan untuk pemenuhan ketidaksesuaian tersebut seluruhnya.",
+            ];
+        }
+
+        if ($this->isHuluPekebun()) {
+            return [
+                "Dalam kegiatan penilaian/audit ISPO terhadap Usaha Perkebunan Kelapa Sawit untuk Pekebun ditemukan beberapa ketidaksesuaian yang terkait dengan persyaratan dalam Peraturan Menteri Pertanian Nomor 33 Tahun 2025 Tentang Sertifikasi Kelapa Sawit Berkelanjutan Indonesia Terhadap Usaha Perkebunan Kelapa Sawit. Ketidaksesuaian tersebut dicatat untuk perbaikan oleh {$companyName}.",
             ];
         }
 

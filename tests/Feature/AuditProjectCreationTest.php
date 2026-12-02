@@ -9,6 +9,7 @@ use App\Models\Company;
 use App\Models\User;
 use App\Support\BioenergiChecklist;
 use App\Support\HilirChecklist;
+use App\Support\HuluPekebunChecklist;
 use App\Support\IspoChecklist;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -43,6 +44,7 @@ class AuditProjectCreationTest extends TestCase
             ->assertSee('name="scope_category"', false)
             ->assertSee('name="scope_detail"', false)
             ->assertSee('Hulu')
+            ->assertDontSee('<option value="hulu_pekebun"', false)
             ->assertSee('Hilir')
             ->assertSee('Bioenergi')
             ->assertSee('Kebun Sawit')
@@ -175,12 +177,18 @@ class AuditProjectCreationTest extends TestCase
         $this->assertSame($endDate, $audit->end_date->format('Y-m-d'));
         $this->assertSame($endDate, $audit->due_date->format('Y-m-d'));
         $this->assertSame($expectedScope, $audit->scope);
+        $expectedRuangLingkup = $scopeCategory === 'hulu' && $scopeDetail === 'hulu_integrasi'
+            ? 'hulu_pekebun'
+            : $scopeCategory;
+        $this->assertSame($expectedRuangLingkup, $audit->ruang_lingkup);
         $this->assertSame($lead->name, $audit->auditor_name);
 
-        // Checklist ISPO otomatis dibuat sesuai ruang lingkup (Hulu, Hilir, atau Bioenergi)
-        $canonicalItems = match ($scopeCategory) {
+        // Checklist dibuat sesuai kategori Hulu, subkategori Integrasi, Hilir, atau Bioenergi.
+        $checklistScope = $expectedRuangLingkup;
+        $canonicalItems = match ($checklistScope) {
             'hilir' => HilirChecklist::items(),
             'bioenergi' => BioenergiChecklist::items(),
+            'hulu_pekebun' => HuluPekebunChecklist::items(),
             default => IspoChecklist::items(),
         };
         $canonicalCount = count($canonicalItems);
@@ -235,6 +243,144 @@ class AuditProjectCreationTest extends TestCase
         $response->assertRedirect(route('audits.assignments.edit', $audit));
         $this->assertSame('Audit Verifikasi ISPO PT Sawit Nusantara', $audit->title);
         $this->assertSame('bioenergi', $audit->scope);
+    }
+
+    public function test_bioenergi_audit_shows_its_checklist_in_the_form_and_report(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $lead = User::factory()->create(['role' => 'auditor']);
+        $company = Company::factory()->create(['name' => 'PT Bioenergi Sawit']);
+
+        $this->actingAs($admin)->post(route('audits.store'), [
+            'company_id' => $company->id,
+            'title' => 'Audit Bioenergi',
+            'start_date' => now()->format('Y-m-d'),
+            'end_date' => now()->addDays(5)->format('Y-m-d'),
+            'scope_category' => 'bioenergi',
+            'lead_auditor_id' => $lead->id,
+        ])->assertSessionHas('success');
+
+        $audit = Audit::where('company_id', $company->id)->firstOrFail();
+
+        $this->get(route('audits.show', ['audit' => $audit, 'page' => 1]))
+            ->assertSee('1.1.1')
+            ->assertSee('Perusahaan Bioenergi memiliki akta pendirian perusahaan atau perubahannya')
+            ->assertSee('d) Kesesuaian kegiatan Usaha Bioenergi Kelapa Sawit.');
+        $this->get(route('audits.show', ['audit' => $audit, 'page' => 2]))
+            ->assertSee('2.1.1.1')
+            ->assertSee('Model segregasi 100% bahan baku bersertifikat ISPO')
+            ->assertSee('2.1.1.4')
+            ->assertSee('Prosedur produksi dan pengendalian mutu produksi');
+        $this->get(route('audits.show', ['audit' => $audit, 'page' => 3]))
+            ->assertSee('3.2.1')
+            ->assertSee('Perusahaan Bioenergi memiliki perhitungan net energy balance')
+            ->assertSee('3.3.1')
+            ->assertSee('Perusahaan Bioenergi memiliki dokumen tanggung jawab sosial');
+
+        $reportContent = $this->get(route('audits.report', $audit))
+            ->assertSee('LAPORAN VERIFIKASI HASIL USAHA BIOENERGI KELAPA SAWIT')
+            ->assertSee('Peraturan Menteri Energi Dan Sumber Daya Mineral Republik Indonesia Nomor 3 Tahun 2026')
+            ->assertSee('2.1.1.4')
+            ->getContent();
+
+        $items = $audit->items()->with('hasils.evidences')->get();
+        $principles = collect($audit->principleNumbers())->mapWithKeys(fn (int $number) => [
+            $number => $items->filter(fn ($item): bool => $item->principleNumber() === $number)->values(),
+        ]);
+        $pdfContent = view('audits.pdf', [
+            'audit' => $audit->load('company'),
+            'items' => $items,
+            'isIspoChecklist' => true,
+            'principles' => $principles,
+            'evidenceImages' => [],
+        ])->render();
+
+        $this->assertStringContainsString('LAPORAN VERIFIKASI HASIL USAHA BIOENERGI KELAPA SAWIT', $pdfContent);
+        $this->assertStringContainsString('Peraturan Menteri Energi Dan Sumber Daya Mineral Republik Indonesia Nomor 3 Tahun 2026', $pdfContent);
+        $this->assertStringContainsString('d) Tersedia bukti pelaksanaan pengendalian mutu produksi.', $pdfContent);
+        $this->assertStringContainsString('3.2.1', $reportContent);
+    }
+
+    public function test_hulu_integration_audit_uses_the_five_principle_pekebun_checklist_and_report_template(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $lead = User::factory()->create(['role' => 'auditor']);
+        $company = Company::factory()->create([
+            'name' => 'Koperasi Pekebun Sawit',
+            'land_area' => 85.5,
+        ]);
+
+        $this->actingAs($admin)->post(route('audits.store'), [
+            'company_id' => $company->id,
+            'title' => 'Audit Pekebun',
+            'start_date' => now()->format('Y-m-d'),
+            'end_date' => now()->addDays(5)->format('Y-m-d'),
+            'scope_category' => 'hulu',
+            'scope_detail' => 'hulu_integrasi',
+            'lead_auditor_id' => $lead->id,
+        ])->assertSessionHas('success');
+
+        $audit = Audit::where('company_id', $company->id)->firstOrFail();
+
+        $this->assertSame('hulu_integrasi', $audit->scope);
+        $this->assertSame('hulu_pekebun', $audit->ruang_lingkup);
+        $this->assertSame(5, $audit->principleCount());
+        $this->assertSame(31, $audit->items()->count());
+        $this->assertTrue($audit->items->every(fn ($item) => $item->status === 'pending'));
+
+        $this->get(route('audits.show', ['audit' => $audit, 'page' => 1]))
+            ->assertSee('1.1.1')
+            ->assertSee('bukti hak atas tanah');
+        $this->get(route('audits.show', ['audit' => $audit, 'page' => 5]))
+            ->assertSee('5.4.1')
+            ->assertSee('hasil pelaksanaan rencana');
+
+        $this->get(route('audits.report', $audit))
+            ->assertSee('LAPORAN VERIFIKASI HASIL ISPO TERHADAP USAHA PERKEBUNAN KELAPA SAWIT UNTUK PEKEBUN')
+            ->assertSee('Peraturan Menteri Pertanian Nomor 33 Tahun 2025');
+
+        $items = $audit->items()->with('hasils.evidences')->get();
+        $principles = collect($audit->principleNumbers())->mapWithKeys(fn (int $number) => [
+            $number => $items->filter(fn ($item) => $item->principleNumber() === $number)->values(),
+        ]);
+        $pdfContent = view('audits.pdf', [
+            'audit' => $audit->load('company'),
+            'items' => $items,
+            'isIspoChecklist' => true,
+            'principles' => $principles,
+            'evidenceImages' => [],
+        ])->render();
+
+        $this->assertStringContainsString('LAPORAN VERIFIKASI HASIL ISPO TERHADAP USAHA PERKEBUNAN KELAPA SAWIT UNTUK PEKEBUN', $pdfContent);
+        $this->assertStringContainsString('Luasan Lahan', $pdfContent);
+        $this->assertStringContainsString('85,50 Ha', $pdfContent);
+        $this->assertStringContainsString('Peraturan Menteri Pertanian Nomor 33 Tahun 2025', $pdfContent);
+        $this->assertStringContainsString('Tinjauan Dokumen, Wawancara, Observasi', $pdfContent);
+    }
+
+    public function test_checklist_sync_uses_the_hulu_pekebun_checklist_for_that_scope(): void
+    {
+        $audit = Company::factory()->create()->audits()->create([
+            'title' => 'Audit Pekebun',
+            'scope' => 'hulu_pekebun',
+            'ruang_lingkup' => 'hulu_pekebun',
+        ]);
+        $audit->items()->create([
+            'title' => 'Checklist lama',
+            'sort_order' => 0,
+        ]);
+
+        $this->artisan('audit:sync-checklist')->assertSuccessful();
+
+        $this->assertSame(31, $audit->items()->count());
+        $this->assertDatabaseHas('audit_items', [
+            'audit_id' => $audit->id,
+            'title' => '1.1.1 Pekebun memiliki bukti hak atas tanah atau penguasaan fisik bidang tanah',
+        ]);
+        $this->assertDatabaseMissing('audit_items', [
+            'audit_id' => $audit->id,
+            'title' => 'Checklist lama',
+        ]);
     }
 
     public function test_non_admin_cannot_create_an_audit_project(): void
@@ -342,17 +488,19 @@ class AuditProjectCreationTest extends TestCase
         $lead = User::factory()->create(['role' => 'auditor']);
         $company = Company::factory()->create();
 
-        $this->actingAs($admin)
-            ->post(route('audits.store'), [
-                'company_id' => $company->id,
-                'start_date' => now()->format('Y-m-d'),
-                'end_date' => now()->addDays(5)->format('Y-m-d'),
-                'scope_category' => 'unknown',
-                'lead_auditor_id' => $lead->id,
-            ])
-            ->assertSessionHasErrors([
-                'scope_category' => 'Ruang lingkup verifikasi yang dipilih tidak valid.',
-            ]);
+        foreach (['unknown', 'hulu_pekebun'] as $scopeCategory) {
+            $this->actingAs($admin)
+                ->post(route('audits.store'), [
+                    'company_id' => $company->id,
+                    'start_date' => now()->format('Y-m-d'),
+                    'end_date' => now()->addDays(5)->format('Y-m-d'),
+                    'scope_category' => $scopeCategory,
+                    'lead_auditor_id' => $lead->id,
+                ])
+                ->assertSessionHasErrors([
+                    'scope_category' => 'Ruang lingkup verifikasi yang dipilih tidak valid.',
+                ]);
+        }
 
         $this->assertDatabaseCount('audits', 0);
     }

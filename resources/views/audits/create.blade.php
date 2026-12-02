@@ -11,7 +11,7 @@
 @section('content')
     <p class="page-intro">
         Inisialisasi proyek audit ISPO baru untuk perusahaan / unit kebun. Tentukan tanggal audit dan pilih Lead Auditor.
-        Checklist 7 prinsip ISPO akan dibuat secara otomatis untuk proyek ini.
+        Checklist akan dibuat secara otomatis sesuai ruang lingkup proyek.
     </p>
 
     <section class="panel panel--pad form-card">

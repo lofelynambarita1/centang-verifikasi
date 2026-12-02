@@ -20,6 +20,8 @@ class DatabaseSeeder extends Seeder
             RoleSeeder::class,
             DefaultUserSeeder::class,
             HilirPrinsipSeeder::class,
+            BioenergiPrinsipSeeder::class,
+            HuluPekebunPrinsipSeeder::class,
         ]);
 
         User::firstOrCreate(

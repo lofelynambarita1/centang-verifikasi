@@ -28,7 +28,7 @@
     @endif
 
     @php
-        $principleTitles = $audit->usesThreePrinciples()
+        $principleTitles = $audit->usesThreePrinciples() || $audit->isHuluPekebun()
             ? $audit->principleTitles()
             : [
                 1 => 'Kepatuhan terhadap peraturan',

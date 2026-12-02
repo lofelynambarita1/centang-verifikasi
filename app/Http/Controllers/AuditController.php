@@ -17,6 +17,7 @@ use App\Notifications\AuditSystemNotification;
 use App\Support\AuditProgressSummary;
 use App\Support\BioenergiChecklist;
 use App\Support\HilirChecklist;
+use App\Support\HuluPekebunChecklist;
 use App\Support\IspoChecklist;
 use App\Support\NotificationDispatcher;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -63,6 +64,10 @@ class AuditController extends Controller
             $scope = $validated['scope_category'] === 'hulu'
                 ? $validated['scope_detail']
                 : $validated['scope_category'];
+            $ruangLingkup = $validated['scope_category'] === 'hulu'
+                && $validated['scope_detail'] === 'hulu_integrasi'
+                ? 'hulu_pekebun'
+                : $validated['scope_category'];
 
             $audit = Audit::create([
                 'company_id' => $company->id,
@@ -72,14 +77,15 @@ class AuditController extends Controller
                 'end_date' => $validated['end_date'],
                 'due_date' => $validated['end_date'],
                 'scope' => $scope,
-                'ruang_lingkup' => $validated['scope_category'],
+                'ruang_lingkup' => $ruangLingkup,
                 'auditor_name' => $leadAuditor->name,
             ]);
 
-            // Buat checklist kriteria sesuai ruang lingkup (Hulu 7 prinsip, Hilir/Bioenergi 3 prinsip)
+            // Integrasi tetap kategori Hulu, tetapi memakai checklist Pekebun lima prinsip.
             $checklistItems = match ($audit->ruang_lingkup) {
                 'hilir' => HilirChecklist::items(),
                 'bioenergi' => BioenergiChecklist::items(),
+                'hulu_pekebun' => HuluPekebunChecklist::items(),
                 default => IspoChecklist::items(),
             };
             $items = collect($checklistItems)
