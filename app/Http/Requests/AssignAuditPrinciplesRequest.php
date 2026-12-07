@@ -36,14 +36,10 @@ class AssignAuditPrinciplesRequest extends FormRequest
         return [
             'lead_auditor_id' => ['nullable', 'integer', $auditorRule],
             'team_members_present' => ['required', 'accepted'],
+            'terbit_sertifikat' => ['nullable', 'boolean'],
             'team_members' => ['nullable', 'array'],
             'team_members.*' => ['integer', $auditorRule],
-            'member_deadlines' => [
-                Rule::prohibitedIf(! ($this->user()?->isAdmin() ?? false)),
-                'nullable',
-                'array',
-            ],
-            'member_deadlines.*' => ['nullable', 'date'],
+            'due_date' => ['required', 'date'],
             'assignments' => ['required', 'array'],
             'assignments.*.principle' => ['required', 'integer', "between:1,{$maxPrinciple}"],
             'assignments.*.user_id' => ['nullable', 'integer', $auditorRule],

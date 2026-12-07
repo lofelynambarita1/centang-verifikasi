@@ -13,7 +13,6 @@
         <a class="app-brand" href="{{ route('dashboard') }}">
             <img class="app-brand__logo" src="{{ asset('images/logogis.jpeg') }}" alt="Centang GIS logo" aria-hidden="true">
         </a>
-        <p class="app-brand__sub">Permentan No. 33/2025 · Mode offline</p>
 
         <nav class="app-nav" aria-label="Navigasi utama">
             <a class="app-nav__link @if (request()->routeIs('dashboard')) active @endif" href="{{ route('dashboard') }}">
@@ -77,7 +76,6 @@
         </nav>
 
         <div class="app-sidebar__foot">
-            <p class="app-sidebar__note">Data verifikasi tersimpan aman di perangkat ini.</p>
             @auth
                 <form method="POST" action="{{ route('logout') }}" class="app-sidebar__logout-form">
                     @csrf
@@ -160,7 +158,6 @@
                         </button>
 
                         <div class="profile-dropdown" id="profile-dropdown" data-menu-panel hidden>
-                            <a href="{{ route('dashboard') }}" class="profile-dropdown__item">Masuk</a>
                             <form method="POST" action="{{ route('logout') }}">
                                 @csrf
                                 <button type="submit" class="profile-dropdown__item profile-dropdown__item--danger">Keluar</button>
@@ -234,7 +231,6 @@
         </button>
 
         <div class="profile-dropdown" id="profile-dropdown" data-menu-panel hidden>
-            <a href="{{ route('dashboard') }}" class="profile-dropdown__item">Masuk</a>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
                 <button type="submit" class="profile-dropdown__item profile-dropdown__item--danger">Keluar</button>

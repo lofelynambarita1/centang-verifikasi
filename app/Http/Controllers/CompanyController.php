@@ -5,9 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreCompanyRequest;
 use App\Models\CertificationProcess;
 use App\Models\Company;
-use App\Notifications\AuditSystemNotification;
-use App\Support\NotificationDispatcher;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -41,18 +40,11 @@ class CompanyController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(StoreCompanyRequest $request, NotificationDispatcher $notifications): RedirectResponse
+    public function store(StoreCompanyRequest $request): RedirectResponse
     {
         abort_unless(auth()->user()?->isAdmin(), 403);
 
         $company = Company::create($request->validated());
-        $notifications->broadcast(new AuditSystemNotification(
-            'company_created',
-            'Perusahaan baru ditambahkan',
-            "{$request->user()->name} menambahkan perusahaan {$company->name}.",
-            route('companies.show', $company, false),
-            sendMail: false,
-        ));
 
         return redirect()->route('companies.index')->with('success', 'Data perusahaan berhasil disimpan.');
     }
@@ -62,7 +54,16 @@ class CompanyController extends Controller
      */
     public function show(Company $company): View
     {
-        return view('companies.show', ['company' => $company->load(['audits.items'])]);
+        $user = auth()->user();
+        abort_unless($user !== null, 403);
+
+        $company->load([
+            'audits' => fn (HasMany $query): HasMany => $query
+                ->visibleTo($user)
+                ->with('items'),
+        ]);
+
+        return view('companies.show', ['company' => $company]);
     }
 
     /**
@@ -81,17 +82,9 @@ class CompanyController extends Controller
     public function update(
         StoreCompanyRequest $request,
         Company $company,
-        NotificationDispatcher $notifications,
     ): RedirectResponse {
         abort_unless(auth()->user()?->isAdmin(), 403);
         $company->update($request->validated());
-        $notifications->broadcast(new AuditSystemNotification(
-            'company_updated',
-            'Data perusahaan diperbarui',
-            "{$request->user()->name} memperbarui data {$company->name}.",
-            route('companies.show', $company, false),
-            sendMail: false,
-        ));
 
         return redirect()->route('companies.index')->with('success', 'Data perusahaan berhasil diperbarui.');
     }
@@ -99,10 +92,15 @@ class CompanyController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Company $company, NotificationDispatcher $notifications): RedirectResponse
+    public function destroy(Company $company): RedirectResponse
     {
         abort_unless(auth()->user()?->isAdmin(), 403);
-        $companyName = $company->name;
+
+        if ($company->audits()->exists()) {
+            return redirect()->route('companies.index')
+                ->with('error', 'Perusahaan tidak dapat dihapus karena sudah terhubung dengan proyek audit.');
+        }
+
         $certificationDocumentPaths = $company->certificationProcesses()
             ->get(['summary_document_path', 'audit_correction_document_path', 'certificate_document_path'])
             ->flatMap(fn (CertificationProcess $process) => [
@@ -122,14 +120,6 @@ class CompanyController extends Controller
                 ]);
             }
         }
-
-        $notifications->broadcast(new AuditSystemNotification(
-            'company_deleted',
-            'Data perusahaan dihapus',
-            auth()->user()->name." menghapus data perusahaan {$companyName}.",
-            route('companies.index', [], false),
-            sendMail: false,
-        ));
 
         return redirect()->route('companies.index')->with('success', 'Perusahaan dihapus.');
     }

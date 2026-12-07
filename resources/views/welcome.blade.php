@@ -8,31 +8,9 @@
 @endsection
 
 @section('content')
-    <p class="page-intro">Ringkasan status verifikasi audit seluruh perusahaan dalam satu tampilan.</p>
-
-    {{-- Pencarian --}}
-    <section class="panel panel--pad filter-panel" aria-label="Pencarian proyek audit aktif">
-        <form method="GET" action="{{ route('dashboard') }}" class="filter-form dashboard-filter-form">
-            <div class="field filter-field">
-                <label for="dashboard-search">Cari proyek audit aktif</label>
-                <input
-                    id="dashboard-search"
-                    name="search"
-                    type="search"
-                    value="{{ old('search', $filters['search'] ?? '') }}"
-                    placeholder="Nama perusahaan, bidang usaha, atau alamat"
-                >
-            </div>
-            <div class="filter-actions">
-                <button type="submit" class="btn btn--primary">Terapkan</button>
-                <a href="{{ route('dashboard') }}" class="btn btn--ghost">Reset</a>
-            </div>
-        </form>
-    </section>
-
     {{-- Kartu statistik --}}
     <section class="stat-grid" aria-label="Ringkasan audit">
-        <article class="stat-card stat-card--green">
+        <a class="stat-card stat-card--green" href="{{ route('companies.index') }}">
             <div class="stat-card__icon">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <rect x="4" y="2" width="16" height="20" rx="1.5"/>
@@ -42,10 +20,9 @@
             </div>
             <p class="stat-card__label">Total perusahaan</p>
             <strong class="stat-card__value">{{ $stats['companies'] }}</strong>
-            <span class="stat-card__hint">Terdaftar sebagai auditee</span>
-        </article>
+        </a>
 
-        <article class="stat-card stat-card--teal">
+        <a class="stat-card stat-card--teal" href="{{ route('audits.assignments.index') }}">
             <div class="stat-card__icon">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M22 7l-8.5 8.5-5-5L2 17"/>
@@ -54,10 +31,9 @@
             </div>
             <p class="stat-card__label">Audit berjalan</p>
             <strong class="stat-card__value">{{ $stats['in_progress'] }}</strong>
-            <span class="stat-card__hint">Sedang dalam proses verifikasi</span>
-        </article>
+        </a>
 
-        <article class="stat-card stat-card--amber">
+        <a class="stat-card stat-card--amber" href="{{ route('audits.completed') }}">
             <div class="stat-card__icon">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="10"/>
@@ -66,10 +42,9 @@
             </div>
             <p class="stat-card__label">Audit selesai</p>
             <strong class="stat-card__value">{{ $stats['completed'] }}</strong>
-            <span class="stat-card__hint">Proyek verifikasi yang telah selesai</span>
-        </article>
+        </a>
 
-        <article class="stat-card stat-card--coral">
+        <a class="stat-card stat-card--coral" href="{{ route('audits.findings') }}">
             <div class="stat-card__icon">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>
@@ -78,9 +53,8 @@
                 </svg>
             </div>
             <p class="stat-card__label">Temuan / ketidaksesuaian</p>
-            <strong class="stat-card__value">{{ $stats['not_met'] }}</strong>
-            <span class="stat-card__hint">Indikator yang perlu tindak lanjut</span>
-        </article>
+            <strong class="stat-card__value">{{ $stats['not_met_items'] }}</strong>
+        </a>
     </section>
 
     @if ($canViewAllProgress && ($filters['search'] ?? '') === '')
@@ -166,7 +140,6 @@
                 </span>
                 <div>
                     <h2>Proyek audit aktif</h2>
-                    <p>Progres indikator dan penanggung jawab tiap proyek</p>
                 </div>
             </div>
             @if ($canViewAllProgress)
@@ -174,6 +147,18 @@
             @endif
         </div>
 
+        <form method="GET" action="{{ route('dashboard') }}" class="dashboard-live-search" data-live-search-form>
+            <label class="sr-only" for="dashboard-search">Cari proyek audit aktif</label>
+            <span class="dashboard-live-search__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>
+                </svg>
+            </span>
+            <input id="dashboard-search" name="search" type="search" value="{{ old('search', $filters['search'] ?? '') }}" placeholder="Cari proyek audit aktif..." autocomplete="off" data-live-search-input>
+            <button class="dashboard-live-search__clear" type="button" aria-label="Hapus pencarian" data-live-search-clear @if (($filters['search'] ?? '') === '') hidden @endif>×</button>
+        </form>
+
+        <div data-live-search-results>
         <div class="table-wrap">
             <table class="table dashboard-projects__table">
                 <thead>
@@ -267,6 +252,80 @@
                 </tbody>
             </table>
         </div>
+        @if ($activeAudits->total() > 0)
+            <div class="pagination-row" aria-label="Navigasi proyek audit aktif">
+                <span>Menampilkan {{ $activeAudits->firstItem() }}–{{ $activeAudits->lastItem() }} dari {{ $activeAudits->total() }} proyek</span>
+                <div class="filter-actions">
+                    @if ($activeAudits->onFirstPage())
+                        <span class="btn btn--ghost" aria-disabled="true">Sebelumnya</span>
+                    @else
+                        <a class="btn btn--ghost" href="{{ $activeAudits->previousPageUrl() }}">Sebelumnya</a>
+                    @endif
+                    <span class="btn btn--primary">{{ $activeAudits->currentPage() }} / {{ $activeAudits->lastPage() }}</span>
+                    @if ($activeAudits->hasMorePages())
+                        <a class="btn btn--ghost" href="{{ $activeAudits->nextPageUrl() }}">Selanjutnya</a>
+                    @else
+                        <span class="btn btn--ghost" aria-disabled="true">Selanjutnya</span>
+                    @endif
+                </div>
+            </div>
+        @endif
+        </div>
     </section>
 
 @endsection
+
+@push('scripts')
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const form = document.querySelector('[data-live-search-form]');
+        const input = document.querySelector('[data-live-search-input]');
+        const clear = document.querySelector('[data-live-search-clear]');
+        const results = document.querySelector('[data-live-search-results]');
+        if (!form || !input || !clear || !results) return;
+
+        let debounceTimer;
+        let requestController;
+
+        const loadResults = function (url) {
+            if (requestController) requestController.abort();
+            requestController = new AbortController();
+            results.setAttribute('aria-busy', 'true');
+            fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html' }, signal: requestController.signal })
+                .then((response) => response.text())
+                .then((html) => {
+                    const documentParser = new DOMParser();
+                    const nextResults = documentParser.parseFromString(html, 'text/html').querySelector('[data-live-search-results]');
+                    if (nextResults) results.innerHTML = nextResults.innerHTML;
+                    window.history.replaceState({}, '', url);
+                })
+                .catch((error) => { if (error.name !== 'AbortError') console.error(error); })
+                .finally(() => results.removeAttribute('aria-busy'));
+        };
+
+        form.addEventListener('submit', (event) => event.preventDefault());
+        input.addEventListener('input', function () {
+            clear.hidden = input.value.trim() === '';
+            window.clearTimeout(debounceTimer);
+            debounceTimer = window.setTimeout(() => {
+                const url = new URL(form.action, window.location.origin);
+                if (input.value.trim()) url.searchParams.set('search', input.value.trim());
+                loadResults(url.toString());
+            }, 350);
+        });
+        clear.addEventListener('click', function () {
+            input.value = '';
+            clear.hidden = true;
+            window.clearTimeout(debounceTimer);
+            loadResults(form.action);
+            input.focus();
+        });
+        results.addEventListener('click', function (event) {
+            const link = event.target.closest('.pagination-row a');
+            if (!link) return;
+            event.preventDefault();
+            loadResults(link.href);
+        });
+    });
+</script>
+@endpush

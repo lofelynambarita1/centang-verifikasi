@@ -21,19 +21,17 @@
 @endsection
 
 @section('content')
-    <p class="page-intro">Kelola master data perusahaan (auditee) dan riwayat auditnya.</p>
-
     <section class="panel panel--pad companies-panel" aria-label="Daftar perusahaan">
         <div class="table-wrap">
-            <table class="table companies-table">
+            <table class="table companies-table table-fixed w-full">
                 <thead>
                     <tr>
-                        <th>Nama perusahaan</th>
-                        <th>Klien Sejak (Tahun)</th>
-                        <th>Status Audit Terkini</th>
-                        <th>Kontak PIC</th>
-                        <th>Total riwayat audit</th>
-                        <th>Aksi</th>
+                        <th class="companies-table__company">Nama perusahaan</th>
+                        <th class="companies-table__client-year">Klien Sejak (Tahun)</th>
+                        <th class="companies-table__status">Status Audit Terkini</th>
+                        <th class="companies-table__contact">Kontak PIC</th>
+                        <th class="companies-table__history">Total riwayat audit</th>
+                        <th class="companies-table__action">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -50,7 +48,10 @@
                             ? 'Selesai'
                             : ($latestAudit?->status === 'in_progress' ? 'Sedang berlangsung' : 'Belum mulai');
                     @endphp
-                    <tr class="companies-table__row">
+                    <tr
+                        class="companies-table__row cursor-pointer hover:bg-slate-50 transition-colors"
+                        onclick="window.location='{{ route('companies.show', $company) }}'"
+                    >
                         <td>
                             <div class="cell-company">
                                 <div class="avatar {{ $avatarColors[$loop->index % 5] }}">{{ $initials($company->name) }}</div>
@@ -76,7 +77,7 @@
                         <td data-label="Total riwayat audit">
                             <span class="companies-audit-count">{{ $company->audits_count }}</span>
                         </td>
-                        <td>
+                        <td onclick="event.stopPropagation()">
                             <div class="company-actions" data-company-actions>
                                 <button
                                     class="company-actions__trigger"
@@ -95,11 +96,23 @@
                                     <a class="company-action-menu__item" href="{{ route('companies.show', $company) }}" role="menuitem">Detail / Riwayat</a>
                                     @if (auth()->user()->isAdmin())
                                         <a class="company-action-menu__item" href="{{ route('companies.edit', $company) }}" role="menuitem">Edit</a>
-                                        <form method="POST" action="{{ route('companies.destroy', $company) }}" onsubmit="return confirm('Hapus perusahaan ini beserta auditnya?')">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button class="company-action-menu__item company-action-menu__item--danger" type="submit" role="menuitem">Hapus</button>
-                                        </form>
+                                        @if ($company->audits_count > 0)
+                                            <button
+                                                class="company-action-menu__item company-action-menu__item--danger"
+                                                type="button"
+                                                role="menuitem"
+                                                disabled
+                                                title="Tidak dapat dihapus karena memiliki proyek audit"
+                                            >
+                                                Hapus
+                                            </button>
+                                        @else
+                                            <form method="POST" action="{{ route('companies.destroy', $company) }}" onsubmit="return confirm('Hapus perusahaan ini?')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button class="company-action-menu__item company-action-menu__item--danger" type="submit" role="menuitem">Hapus</button>
+                                            </form>
+                                        @endif
                                     @endif
                                 </div>
                             </div>

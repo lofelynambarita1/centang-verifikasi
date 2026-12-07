@@ -42,6 +42,7 @@ class StoreAuditRequest extends FormRequest
                     ->where('role', 'auditor')
                     ->whereNull('requested_role'),
             ],
+            'terbit_sertifikat' => ['nullable', 'boolean'],
         ];
     }
 

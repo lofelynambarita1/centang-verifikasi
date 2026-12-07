@@ -8,6 +8,7 @@ use App\Support\HilirChecklist;
 use App\Support\HuluPekebunChecklist;
 use App\Support\IspoChecklist;
 use Database\Factories\AuditFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -24,7 +25,7 @@ class Audit extends Model
     public const INDICATOR_CODE_PATTERN = '/^(\d+\.\d+(?:\.[a-z])?\.\d+(?:\.\d+)?)\s*(.*)$/s';
 
     protected $fillable = [
-        'company_id', 'title', 'status', 'auditor_name', 'due_date', 'start_date', 'end_date', 'scope', 'ruang_lingkup', 'summary_notes', 'completed_at',
+        'company_id', 'title', 'status', 'auditor_name', 'due_date', 'start_date', 'end_date', 'scope', 'ruang_lingkup', 'summary_notes', 'completed_at', 'terbit_sertifikat', 'nomor_sertifikat', 'tanggal_terbit_sertifikat', 'file_sertifikat',
     ];
 
     protected function casts(): array
@@ -34,7 +35,24 @@ class Audit extends Model
             'start_date' => 'date',
             'end_date' => 'date',
             'completed_at' => 'datetime',
+            'terbit_sertifikat' => 'boolean',
+            'tanggal_terbit_sertifikat' => 'date',
         ];
+    }
+
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        if (strtolower((string) $user->role) === 'admin') {
+            return $query;
+        }
+
+        return $query->where(function (Builder $visibilityQuery) use ($user): void {
+            $visibilityQuery
+                ->whereHas('members', fn (Builder $memberQuery): Builder => $memberQuery->where('user_id', $user->getKey()))
+                ->orWhereHas('assignees', fn (Builder $assigneeQuery): Builder => $assigneeQuery->whereKey($user->getKey()))
+                ->orWhereIn('company_id', $user->auditProjects()->select('company_id')->distinct())
+                ->orWhereIn('company_id', $user->audits()->select('company_id')->distinct());
+        });
     }
 
     public function company(): BelongsTo
@@ -50,6 +68,11 @@ class Audit extends Model
     public function findings(): HasMany
     {
         return $this->hasMany(AuditFinding::class);
+    }
+
+    public function certificationProcess(): HasOne
+    {
+        return $this->hasOne(CertificationProcess::class);
     }
 
     public function assignees(): BelongsToMany
@@ -153,7 +176,16 @@ class Audit extends Model
     {
         return $user->isAdmin()
             || $this->userIsMember($user)
-            || $this->assignees()->whereKey($user->getKey())->exists();
+            || $this->assignees()->whereKey($user->getKey())->exists()
+            || $user->auditProjects()->where('company_id', $this->company_id)->exists()
+            || $user->audits()->where('company_id', $this->company_id)->exists();
+    }
+
+    public function userHasCompanyHistoryAccess(User $user): bool
+    {
+        return $user->isAdmin()
+            || $user->auditProjects()->where('company_id', $this->company_id)->exists()
+            || $user->audits()->where('company_id', $this->company_id)->exists();
     }
 
     public function isHilir(): bool

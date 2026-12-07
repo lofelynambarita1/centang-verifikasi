@@ -6,7 +6,7 @@
 @section('page-class', 'assignment-edit-page')
 
 @section('actions')
-    <a class="btn btn--ghost" href="{{ route('audits.assignments.index') }}">Kembali ke daftar audit</a>
+    <a class="back-button" href="{{ route('audits.assignments.index') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Kembali</span></a>
 @endsection
 
 @section('content')
@@ -61,15 +61,23 @@
             @csrf
             @method('PUT')
             <input type="hidden" name="team_members_present" value="1">
+            <div class="assignment-basics">
+                <div class="field">
+                    <label for="due_date">Deadline proyek audit</label>
+                    <input id="due_date" name="due_date" type="date" value="{{ old('due_date', $audit->due_date?->format('Y-m-d')) }}" required>
+                </div>
+                <label class="check-control assignment-certificate-toggle" for="terbit_sertifikat">
+                    <input type="hidden" name="terbit_sertifikat" value="0">
+                    <input id="terbit_sertifikat" name="terbit_sertifikat" type="checkbox" value="1" @checked(old('terbit_sertifikat', $audit->terbit_sertifikat))>
+                    <span>Proyek ini menerbitkan Sertifikat ISPO</span>
+                </label>
+            </div>
 
             {{-- 1. Pilihan Lead Auditor Proyek --}}
             <fieldset class="assignment-row assignment-row--lead" aria-labelledby="lead-auditor-legend">
                 <legend id="lead-auditor-legend">
                     <strong><span>01</span> Lead Auditor Proyek</strong>
                 </legend>
-                <p class="assignment-row__description">
-                    Pilih satu auditor sebagai pemimpin proyek. Lead Auditor dapat mengisi checklist, menyetujui penyelesaian audit, dan mencetak laporan.
-                </p>
                 <div class="field assignment-lead-field">
                     <label for="lead_auditor_id">Pilih Lead Auditor</label>
                     <select id="lead_auditor_id" name="lead_auditor_id" class="input js-lead-auditor-select">
@@ -88,18 +96,11 @@
                 <legend id="project-team-legend">
                     <strong><span>02</span> Tim Auditor Proyek</strong>
                 </legend>
-                <p class="assignment-row__description">
-                    Lead Auditor yang dipilih pada bagian 01 otomatis masuk ke tim. Centang hanya auditor tambahan yang akan ditugaskan pada Prinsip 1–{{ $audit->principleCount() }}.
-                    @if (auth()->user()->isAdmin())
-                        Atur deadline setiap anggota, termasuk Lead Auditor, untuk memantau ketepatan waktu pengerjaan.
-                    @endif
-                </p>
                 <div class="assignment-users" id="teamSelectionGrid">
                     @forelse ($availableAuditors as $auditor)
                         @php
                             $isMember = in_array($auditor->id, $selectedMemberIds, true);
                             $isSelectedLead = $currentLeadId === $auditor->id;
-                            $projectMember = $audit->members->firstWhere('user_id', $auditor->id);
                         @endphp
                         <div class="assignment-member-card {{ $isSelectedLead ? 'assignment-member-card--lead' : '' }}">
                             <label class="check-control {{ $isSelectedLead ? 'check-control--auto-lead' : '' }}" id="team-label-{{ $auditor->id }}">
@@ -118,20 +119,6 @@
                                     Lead Auditor otomatis masuk tim
                                 </small>
                             </label>
-                            @if (auth()->user()->isAdmin())
-                                <div class="field assignment-member-card__deadline">
-                                    <label for="member-deadline-{{ $auditor->id }}">Deadline</label>
-                                    <input
-                                        id="member-deadline-{{ $auditor->id }}"
-                                        class="js-member-deadline"
-                                        type="datetime-local"
-                                        name="member_deadlines[{{ $auditor->id }}]"
-                                        value="{{ old('member_deadlines.'.$auditor->id, $projectMember?->deadline_at?->format('Y-m-d\TH:i')) }}"
-                                        data-user-id="{{ $auditor->id }}"
-                                        @disabled(! $isMember && $currentLeadId !== $auditor->id)
-                                    >
-                                </div>
-                            @endif
                         </div>
                     @empty
                         <span class="cell-meta">Belum ada auditor terdaftar di sistem.</span>
@@ -144,9 +131,6 @@
                 <span class="assignment-form__step">03</span>
                 <div>
                     <h3>Penugasan Prinsip ISPO</h3>
-                    <p>
-                        Tetapkan satu penanggung jawab untuk setiap prinsip. Pilihan mencakup Lead Auditor otomatis dan auditor anggota yang dipilih di atas.
-                    </p>
                 </div>
             </div>
 
@@ -197,7 +181,6 @@
             </div>
 
             <div class="assignment-form__actions">
-                <p>Pastikan lead auditor dan tim proyek sudah benar sebelum menyimpan.</p>
                 <button class="btn btn--primary" type="submit">Simpan penugasan</button>
             </div>
         </form>
@@ -209,7 +192,6 @@
             const leadSelect = document.getElementById('lead_auditor_id');
             const teamCheckboxes = document.querySelectorAll('.js-team-checkbox');
             const principleSelects = document.querySelectorAll('.js-principle-assignee');
-            const memberDeadlines = document.querySelectorAll('.js-member-deadline');
 
             const auditorData = new Map();
             teamCheckboxes.forEach(function (cb) {
@@ -277,13 +259,6 @@
                     select.name = 'assignments[' + principleNumber + '][user_id]';
                 });
 
-                memberDeadlines.forEach(function (input) {
-                    const isLead = input.dataset.userId === leadId;
-                    const isSelectedMember = Array.from(teamCheckboxes).some(function (checkbox) {
-                        return checkbox.value === input.dataset.userId && checkbox.checked;
-                    });
-                    input.disabled = !isLead && !isSelectedMember;
-                });
             }
 
             if (leadSelect) {

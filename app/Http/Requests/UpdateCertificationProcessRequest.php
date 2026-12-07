@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Company;
+use App\Models\Audit;
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -10,12 +10,12 @@ class UpdateCertificationProcessRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        $company = $this->route('company');
+        $audit = $this->route('audit');
         $user = $this->user();
 
-        return $company instanceof Company
+        return $audit instanceof Audit
             && $user instanceof User
-            && $company->canManageCertificationProcess($user);
+            && $audit->company->canManageCertificationProcess($user);
     }
 
     public function rules(): array
@@ -28,6 +28,10 @@ class UpdateCertificationProcessRequest extends FormRequest
             'audit_report' => ['nullable', 'string', 'max:30000'],
             'review_panel' => ['nullable', 'string', 'max:30000'],
             'certificate_document' => ['nullable', 'file', 'mimes:pdf', 'extensions:pdf', 'max:20480'],
+            'terbit_sertifikat' => ['nullable', 'boolean'],
+            'nomor_sertifikat' => ['nullable', 'string', 'max:255'],
+            'tanggal_terbit_sertifikat' => ['nullable', 'date'],
+            'file_sertifikat' => ['nullable', 'file', 'mimes:pdf', 'extensions:pdf', 'max:20480'],
         ];
     }
 }

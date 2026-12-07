@@ -10,7 +10,6 @@
 <main class="auth-card">
     <img class="auth-logo" src="{{ asset('images/logogis.jpeg') }}" alt="Logo GIS">
     <h1>Masuk ke ruang audit</h1>
-    <p class="auth-intro">Kelola penugasan prinsip dan proses verifikasi sesuai peran tim Anda.</p>
     @if (session('success'))
         <div class="auth-success" role="status">{{ session('success') }}</div>
     @endif

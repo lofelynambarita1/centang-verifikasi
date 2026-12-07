@@ -8,12 +8,10 @@ use App\Models\Audit;
 use App\Models\CertificationProcess;
 use App\Models\Company;
 use App\Models\User;
-use App\Support\AuditProgressSummary;
 use Endroid\QrCode\ErrorCorrectionLevel;
 use Endroid\QrCode\QrCode;
 use Endroid\QrCode\Writer\SvgWriter;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Log;
@@ -30,21 +28,21 @@ class CertificationProcessController extends Controller
     {
         $category = $this->category($category);
         $user = request()->user();
-        $canManageProcess = $user instanceof User && $user->canManageAssignments();
+        $canManageProcess = $user instanceof User && $user->isAdmin();
 
         abort_unless($user instanceof User && ($canManageProcess || $user->isAuditor()), 403);
 
+        $auditScopes = $this->auditScopes($category);
         $companies = Company::query()
-            ->when(
-                $canManageProcess,
-                fn (Builder $query) => $query->with(['certificationProcesses' => fn (HasMany $processes) => $processes->where('category', $category->value)]),
-                fn (Builder $query) => $query
-                    ->whereHas('audits.assignees', fn (Builder $assignees) => $assignees->whereKey($user->getKey()))
-                    ->withCount([
-                        'audits as assigned_audits_count' => fn (Builder $audits) => $audits
-                            ->whereHas('assignees', fn (Builder $assignees) => $assignees->whereKey($user->getKey())),
-                    ])
-            )
+            ->whereHas('audits', fn (Builder $audits): Builder => $audits
+                ->whereIn('ruang_lingkup', $auditScopes)
+                ->visibleTo($user))
+            ->withCount(['audits as category_audits_count' => fn (Builder $audits): Builder => $audits
+                ->whereIn('ruang_lingkup', $auditScopes)
+                ->visibleTo($user)])
+            ->withCount(['audits as assigned_audits_count' => fn (Builder $audits): Builder => $audits
+                ->whereIn('ruang_lingkup', $auditScopes)
+                ->visibleTo($user)])
             ->orderBy('name')
             ->get();
 
@@ -55,56 +53,27 @@ class CertificationProcessController extends Controller
         ]);
     }
 
-    public function show(string $category, Company $company): View
+    public function projects(string $category, Company $company): View
     {
         $category = $this->category($category);
         $user = request()->user();
-        abort_unless($user instanceof User && $company->canViewAssignedCertificationProgress($user), 404);
+        $audits = $this->authorizedAudits($category, $company, $user)->with('certificationProcess')->latest('start_date')->latest()->get();
+        abort_unless($audits->isNotEmpty(), 403);
 
-        $canManageProcess = $company->canManageCertificationProcess($user);
+        return view('certification-process.projects', compact('category', 'company', 'audits'));
+    }
 
-        if (! $canManageProcess) {
-            $assignedAudits = $company->audits()
-                ->whereHas('assignees', fn (Builder $assignees) => $assignees->whereKey($user->getKey()))
-                ->with([
-                    'items',
-                    'assignees' => fn (BelongsToMany $assignees) => $assignees->whereKey($user->getKey()),
-                ])
-                ->orderByDesc('created_at')
-                ->get();
+    public function show(string $category, Audit $audit): View
+    {
+        $category = $this->category($category);
+        $user = request()->user();
+        $company = $audit->company;
+        abort_unless($user instanceof User && $this->authorizedAudits($category, $company, $user)->whereKey($audit->getKey())->exists(), 403);
 
-            $assignedPrincipleProgress = $assignedAudits
-                ->flatMap(function (Audit $audit): array {
-                    return $audit->assignees
-                        ->map(function (User $assignee) use ($audit): array {
-                            $principleNumber = (int) $assignee->pivot->principle_number;
-                            $items = $audit->items
-                                ->filter(fn ($item): bool => $item->principleNumber() === $principleNumber)
-                                ->values();
-                            $summary = AuditProgressSummary::forItems($items);
+        $canManageProcess = $user->isAdmin()
+            || ($audit->userIsLead($user) && $audit->status !== 'completed');
 
-                            return [
-                                'audit_title' => $audit->title,
-                                'principle_number' => $principleNumber,
-                                ...$summary,
-                            ];
-                        })
-                        ->all();
-                })
-                ->sortBy('principle_number')
-                ->values();
-
-            return view('certification-process.show', [
-                'category' => $category,
-                'company' => $company,
-                'canManageProcess' => false,
-                'assignedPrincipleProgress' => $assignedPrincipleProgress,
-            ]);
-        }
-
-        $process = $company->certificationProcesses()
-            ->where('category', $category->value)
-            ->firstOrNew(['category' => $category->value]);
+        $process = $audit->certificationProcess()->firstOrNew(['category' => $category->value]);
 
         $qrCodeDataUri = null;
 
@@ -123,17 +92,21 @@ class CertificationProcessController extends Controller
         return view('certification-process.show', [
             'category' => $category,
             'company' => $company,
+            'audit' => $audit,
             'canManageProcess' => true,
+            'canEditProcess' => $canManageProcess,
             'process' => $process,
             'qrCodeDataUri' => $qrCodeDataUri,
         ]);
     }
 
-    public function update(UpdateCertificationProcessRequest $request, string $category, Company $company): RedirectResponse
+    public function update(UpdateCertificationProcessRequest $request, string $category, Audit $audit): RedirectResponse
     {
         $category = $this->category($category);
-        $process = $company->certificationProcesses()
-            ->firstOrNew(['category' => $category->value]);
+        $company = $audit->company;
+        abort_unless($this->authorizedAudits($category, $company, request()->user())->whereKey($audit->getKey())->exists(), 403);
+        abort_unless($request->user()->isAdmin() || ($audit->userIsLead($request->user()) && $audit->status !== 'completed'), 403);
+        $process = $audit->certificationProcess()->firstOrNew(['category' => $category->value]);
         $validated = $request->validated();
         $oldPaths = [];
 
@@ -147,7 +120,7 @@ class CertificationProcessController extends Controller
             }
 
             $path = $request->file($input)->store(
-                'certification-processes/'.$company->id.'/'.$category->value,
+                'certification-processes/'.$audit->id.'/'.$category->value,
                 'local'
             );
 
@@ -173,6 +146,15 @@ class CertificationProcessController extends Controller
         if (array_key_exists('review_panel', $validated)) {
             $process->review_panel = $validated['review_panel'];
         }
+        $audit->terbit_sertifikat = (bool) ($validated['terbit_sertifikat'] ?? false);
+        $audit->nomor_sertifikat = $audit->terbit_sertifikat ? ($validated['nomor_sertifikat'] ?? null) : null;
+        $audit->tanggal_terbit_sertifikat = $audit->terbit_sertifikat ? ($validated['tanggal_terbit_sertifikat'] ?? null) : null;
+        if ($request->hasFile('file_sertifikat')) {
+            $audit->file_sertifikat = $request->file('file_sertifikat')->store('certificates/'.$audit->id, 'local');
+        } elseif (! $audit->terbit_sertifikat) {
+            $audit->file_sertifikat = null;
+        }
+        $audit->save();
         $process->save();
 
         foreach ($oldPaths as $oldPath) {
@@ -185,14 +167,15 @@ class CertificationProcessController extends Controller
         }
 
         return redirect()
-            ->route('certification-process.show', [$category->value, $company])
+            ->route('certification-process.show', [$category->value, $audit])
             ->with('success', 'Proses sertifikasi berhasil diperbarui.');
     }
 
-    public function download(string $category, Company $company, string $document): StreamedResponse
+    public function download(string $category, Audit $audit, string $document): StreamedResponse
     {
         $category = $this->category($category);
-        $this->authorizeCompany($company);
+        $company = $audit->company;
+        abort_unless($this->authorizedAudits($category, $company, request()->user())->whereKey($audit->getKey())->exists(), 404);
 
         $column = match ($document) {
             'summary' => 'summary_document_path',
@@ -200,9 +183,7 @@ class CertificationProcessController extends Controller
             'certificate' => 'certificate_document_path',
             default => abort(404),
         };
-        $process = $company->certificationProcesses()
-            ->where('category', $category->value)
-            ->firstOrFail();
+        $process = $audit->certificationProcess()->where('category', $category->value)->firstOrFail();
         $path = $process->{$column};
 
         abort_unless(is_string($path) && Storage::disk('local')->exists($path), 404);
@@ -234,10 +215,22 @@ class CertificationProcessController extends Controller
         return CertificationCategory::tryFrom($category) ?? abort(404);
     }
 
-    private function authorizeCompany(Company $company): void
+    /**
+     * @return array<int, string>
+     */
+    private function auditScopes(CertificationCategory $category): array
     {
-        $user = request()->user();
+        return match ($category) {
+            CertificationCategory::Hulu => ['hulu', 'hulu_pekebun'],
+            CertificationCategory::Hilir => ['hilir'],
+            CertificationCategory::Bio => ['bioenergi'],
+        };
+    }
 
-        abort_unless($user instanceof User && $company->canManageCertificationProcess($user), 404);
+    private function authorizedAudits(CertificationCategory $category, Company $company, ?User $user): HasMany
+    {
+        return $company->audits()
+            ->whereIn('ruang_lingkup', $this->auditScopes($category))
+            ->when($user !== null, fn (Builder $query): Builder => $query->visibleTo($user));
     }
 }

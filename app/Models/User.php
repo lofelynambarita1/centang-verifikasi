@@ -68,7 +68,7 @@ class User extends Authenticatable
 
     public function isAdmin(): bool
     {
-        return $this->roleName() === 'admin';
+        return strtolower((string) $this->roleName()) === 'admin';
     }
 
     public function isAuditor(): bool

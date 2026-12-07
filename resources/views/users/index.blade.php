@@ -9,7 +9,6 @@
 @endsection
 
 @section('content')
-    <p class="page-intro">Atur siapa yang dapat mengelola sistem, memimpin audit, atau mengerjakan prinsip tertentu.</p>
     <section class="panel panel--pad">
         <div class="table-wrap">
             <table class="table user-table">

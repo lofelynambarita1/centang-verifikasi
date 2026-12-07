@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Company extends Model
@@ -28,9 +29,16 @@ class Company extends Model
         return $this->hasOne(Audit::class)->latestOfMany();
     }
 
-    public function certificationProcesses(): HasMany
+    public function certificationProcesses(): HasManyThrough
     {
-        return $this->hasMany(CertificationProcess::class);
+        return $this->hasManyThrough(
+            CertificationProcess::class,
+            Audit::class,
+            'company_id',
+            'audit_id',
+            'id',
+            'id',
+        );
     }
 
     public function canManageCertificationProcess(User $user): bool

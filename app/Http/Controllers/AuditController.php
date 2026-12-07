@@ -22,6 +22,7 @@ use App\Support\IspoChecklist;
 use App\Support\NotificationDispatcher;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -79,6 +80,7 @@ class AuditController extends Controller
                 'scope' => $scope,
                 'ruang_lingkup' => $ruangLingkup,
                 'auditor_name' => $leadAuditor->name,
+                'terbit_sertifikat' => (bool) ($validated['terbit_sertifikat'] ?? false),
             ]);
 
             // Integrasi tetap kategori Hulu, tetapi memakai checklist Pekebun lima prinsip.
@@ -109,11 +111,11 @@ class AuditController extends Controller
             return $audit;
         });
 
-        $notifications->broadcast(new AuditSystemNotification(
+        $notifications->send(collect([$leadAuditor])->filter(fn (User $user): bool => $user->id !== $request->user()->id), new AuditSystemNotification(
             'audit_created',
             'Audit baru dibuat',
             "{$request->user()->name} membuat proyek audit {$audit->title} untuk {$company->name}.",
-            route('companies.show', $company, false),
+            route('audits.show', $audit, false),
             sendMail: false,
         ));
 
@@ -125,12 +127,13 @@ class AuditController extends Controller
     {
         abort_unless(auth()->user()?->canManageAssignments(), 403);
 
-        $audits = Audit::query()
+        $audits = Audit::visibleTo(auth()->user())
             ->with([
                 'company:id,name',
                 'items:id,audit_id,title,status',
                 'leadMember.user:id,name,email',
                 'members.user:id,name,role,requested_role',
+                'assignees:id,name',
             ])
             ->latest()
             ->get()
@@ -183,7 +186,10 @@ class AuditController extends Controller
             ->filter()
             ->values();
         $user = auth()->user();
-        $canEditAllItems = $user !== null && ($user->isAdmin() || $audit->userIsLead($user));
+        abort_unless($user !== null && $audit->userCanAccessReport($user), 403);
+        $hasDirectProjectAccess = $user->isAdmin() || $audit->userIsMember($user) || $audit->assignees()->whereKey($user->getKey())->exists();
+        $isReadOnly = $audit->status === 'completed' || ! $hasDirectProjectAccess;
+        $canEditAllItems = ! $isReadOnly && ($user->isAdmin() || $audit->userIsLead($user));
         $editablePrinciples = $canEditAllItems || $user === null
             ? collect()
             : $audit->assignees()
@@ -196,7 +202,7 @@ class AuditController extends Controller
             ->groupBy(fn (User $assignee): int => (int) $assignee->pivot->principle_number)
             ->map(fn ($assignees) => $assignees->pluck('name')->join(', '));
         $canViewAllProgress = $user !== null
-            && ($user->isAdmin() || $user->isLeadAuditor($audit));
+            && ($isReadOnly || $user->isAdmin() || $user->isLeadAuditor($audit));
         $canDownloadReport = $user !== null && $audit->userCanAccessReport($user);
         $allItems = $audit->items()->with('hasils')->get();
         $evidenceUrls = $this->evidenceUrls($allItems);
@@ -210,25 +216,45 @@ class AuditController extends Controller
                 ->unique()
                 ->values()
                 ->all();
+        $principleFilter = request()->query('principle');
+        $filterMyPrinciples = $isIspoChecklist && $assignedPrinciples !== [] && $principleFilter !== 'all';
         $progressItems = $canViewAllProgress
             ? $allItems
             : $allItems
                 ->filter(fn (AuditItem $item): bool => in_array($item->principleNumber(), $assignedPrinciples, true))
                 ->values();
         $visiblePrinciples = $isIspoChecklist
-            ? ($canViewAllProgress ? $audit->principleNumbers() : $assignedPrinciples)
+            ? ($filterMyPrinciples ? $assignedPrinciples : $audit->principleNumbers())
             : [];
         $progressSummary = AuditProgressSummary::forItems($progressItems);
+        $previousAudits = $audit->company->audits()
+            ->where('audits.id', '!=', $audit->getKey())
+            ->where('status', 'completed')
+            ->with(['items.hasils'])
+            ->latest('start_date')
+            ->latest('id')
+            ->get();
+        $previousAuditItems = $previousAudits
+            ->flatMap(fn (Audit $previousAudit) => $previousAudit->items->mapWithKeys(fn (AuditItem $previousItem): array => [
+                $previousItem->title => [
+                    'audit' => $previousAudit,
+                    'item' => $previousItem,
+                ],
+            ]));
 
         if ($isIspoChecklist) {
-            $principles = collect($audit->principleNumbers())->mapWithKeys(function (int $number) use ($allItems): array {
+            $principleNumbers = $filterMyPrinciples ? $assignedPrinciples : $audit->principleNumbers();
+            $principleNumbers = array_values($principleNumbers);
+            $principles = collect($principleNumbers)->mapWithKeys(function (int $number) use ($allItems): array {
                 return [$number => $allItems->filter(fn (AuditItem $item): bool => (int) $item->title === $number)->values()];
             });
-            $currentPage = max(1, min(request()->integer('page', 1), $audit->principleCount()));
-            $items = $principles->get($currentPage, collect());
+            $currentPage = max(1, min(request()->integer('page', 1), count($principleNumbers)));
+            $currentPrinciple = $principleNumbers[$currentPage - 1] ?? null;
+            $items = $currentPrinciple !== null ? $principles->get($currentPrinciple, collect()) : collect();
         } else {
             $principles = collect();
             $currentPage = request()->integer('page', 1);
+            $currentPrinciple = null;
             $items = $audit->items()->paginate(10)->withQueryString();
         }
 
@@ -240,6 +266,7 @@ class AuditController extends Controller
             'principles' => $principles,
             'isIspoChecklist' => $isIspoChecklist,
             'currentPage' => $currentPage,
+            'currentPrinciple' => $currentPrinciple,
             'canDownloadReport' => $canDownloadReport,
             'teamAuditorNames' => $teamAuditorNames,
             'canEditAllItems' => $canEditAllItems,
@@ -247,7 +274,12 @@ class AuditController extends Controller
             'assigneesByPrinciple' => $assigneesByPrinciple,
             'canViewAllProgress' => $canViewAllProgress,
             'progressSummary' => $progressSummary,
+            'isReadOnly' => $isReadOnly,
+            'previousAudits' => $previousAudits,
+            'previousAuditItems' => $previousAuditItems,
             'principleProgress' => AuditProgressSummary::byPrinciple($allItems, $visiblePrinciples),
+            'assignedPrinciples' => $assignedPrinciples,
+            'filterMyPrinciples' => $filterMyPrinciples,
         ]);
     }
 
@@ -275,6 +307,9 @@ class AuditController extends Controller
 
         $audit->loadMissing('company');
         $validated = $request->validated();
+        if (array_key_exists('terbit_sertifikat', $validated)) {
+            $audit->update(['terbit_sertifikat' => (bool) $validated['terbit_sertifikat']]);
+        }
         $previousLeadId = (int) ($audit->leadMember?->user_id ?? 0);
         $previousMemberIds = AuditProjectMember::query()
             ->where('audit_id', $audit->id)
@@ -317,12 +352,7 @@ class AuditController extends Controller
 
             AuditProjectMember::updateOrCreate(
                 ['audit_id' => $audit->id, 'user_id' => $leadAuditorId],
-                $this->projectMemberAttributes(
-                    $request,
-                    $validated,
-                    $leadAuditorId,
-                    ProjectRole::LeadAudit,
-                )
+                $this->projectMemberAttributes($request, ProjectRole::LeadAudit)
             );
         } else {
             AuditProjectMember::where('audit_id', $audit->id)
@@ -333,12 +363,7 @@ class AuditController extends Controller
         foreach ($teamMemberIds as $memberId) {
             AuditProjectMember::updateOrCreate(
                 ['audit_id' => $audit->id, 'user_id' => $memberId],
-                $this->projectMemberAttributes(
-                    $request,
-                    $validated,
-                    $memberId,
-                    ProjectRole::Auditor,
-                )
+                $this->projectMemberAttributes($request, ProjectRole::Auditor)
             );
         }
 
@@ -387,11 +412,11 @@ class AuditController extends Controller
             || $previousMemberIds !== $currentMemberIds
             || $previousAssignments !== $currentAssignments
         ) {
-            $notifications->broadcast(new AuditSystemNotification(
+            $notifications->send($this->teamRecipients($audit, $request->user()), new AuditSystemNotification(
                 'principle_assignment',
                 'Penugasan tim audit diperbarui',
                 "{$request->user()->name} memperbarui Lead Auditor, anggota tim, atau penanggung jawab prinsip untuk audit {$audit->company->name}.",
-                route('companies.show', $audit->company, false),
+                route('audits.show', $audit, false),
                 sendMail: false,
             ));
         }
@@ -430,13 +455,15 @@ class AuditController extends Controller
                 $details .= ' dan memperbarui catatan';
             }
 
-            $notifications->broadcast(new AuditSystemNotification(
-                $isNewFinding ? 'audit_finding' : 'checklist_review_updated',
-                $isNewFinding ? 'Temuan audit baru' : 'Review checklist diperbarui',
-                "{$request->user()->name} {$details} untuk indikator {$auditItem->title} di {$audit->company->name}.",
-                route('companies.show', $audit->company, false),
-                sendMail: false,
-            ));
+            if ($isNewFinding) {
+                $notifications->send($this->findingRecipients($audit, $request->user()), new AuditSystemNotification(
+                    'audit_finding',
+                    'Temuan audit baru',
+                    "{$request->user()->name} {$details} untuk indikator {$auditItem->title} di {$audit->company->name}.",
+                    route('audits.show', $audit, false),
+                    sendMail: false,
+                ));
+            }
         }
 
         if ($request->expectsJson()) {
@@ -452,7 +479,6 @@ class AuditController extends Controller
     public function storeEvidence(
         Request $request,
         AuditItem $auditItem,
-        NotificationDispatcher $notifications,
     ): mixed {
         abort_unless($request->user()?->canWorkOn($auditItem), 403);
 
@@ -460,13 +486,6 @@ class AuditController extends Controller
         $auditItem->update(['evidence_path' => $request->file('evidence')->store('audit-evidence', 'local')]);
         $audit = $auditItem->audit()->with('company')->firstOrFail();
         $this->recordAuditActivity($audit, $request->user());
-        $notifications->broadcast(new AuditSystemNotification(
-            'audit_evidence_uploaded',
-            'Bukti audit diunggah',
-            "{$request->user()->name} mengunggah bukti untuk indikator {$auditItem->title} di {$audit->company->name}.",
-            route('companies.show', $audit->company, false),
-            sendMail: false,
-        ));
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -480,11 +499,15 @@ class AuditController extends Controller
 
     public function showItemEvidence(AuditItem $auditItem): BinaryFileResponse
     {
+        abort_unless(auth()->user()?->isAdmin() || $auditItem->audit?->userCanAccessReport(auth()->user()), 403);
+
         return $this->serveEvidence($auditItem->audit, $auditItem->evidence_path);
     }
 
     public function showHasilEvidence(Request $request, AuditHasil $auditHasil): BinaryFileResponse
     {
+        abort_unless(auth()->user()?->isAdmin() || $auditHasil->auditItem->audit?->userCanAccessReport(auth()->user()), 403);
+
         if ($request->filled('file')) {
             $evidence = $auditHasil->evidences()->findOrFail($request->integer('file'));
 
@@ -511,7 +534,6 @@ class AuditController extends Controller
     public function storeHasil(
         Request $request,
         AuditItem $auditItem,
-        NotificationDispatcher $notifications,
     ): mixed {
         abort_unless($request->user()?->canWorkOn($auditItem), 403);
 
@@ -536,16 +558,6 @@ class AuditController extends Controller
         }
         $audit->update(['status' => 'in_progress']);
         $this->recordAuditActivity($audit, $request->user());
-        $notifications->broadcast(new AuditSystemNotification(
-            'audit_result',
-            'Hasil audit baru',
-            "{$request->user()->name} menambahkan hasil untuk indikator {$auditItem->title} di {$audit->company->name}.",
-            route('audits.show', [
-                'audit' => $audit,
-                'page' => max(1, $auditItem->principleNumber()),
-            ], false),
-            sendMail: false,
-        ));
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -567,7 +579,6 @@ class AuditController extends Controller
     public function updateHasil(
         Request $request,
         AuditHasil $auditHasil,
-        NotificationDispatcher $notifications,
     ): mixed {
         abort_unless($request->user()?->canWorkOn($auditHasil->auditItem), 403);
 
@@ -596,13 +607,6 @@ class AuditController extends Controller
 
         $audit->update(['status' => 'in_progress']);
         $this->recordAuditActivity($audit, $request->user());
-        $notifications->broadcast(new AuditSystemNotification(
-            'audit_result_updated',
-            'Hasil audit diperbarui',
-            "{$request->user()->name} memperbarui hasil untuk indikator {$auditItem->title} di {$audit->company->name}.",
-            route('companies.show', $audit->company, false),
-            sendMail: false,
-        ));
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -624,7 +628,6 @@ class AuditController extends Controller
     public function destroyHasil(
         Request $request,
         AuditHasil $auditHasil,
-        NotificationDispatcher $notifications,
     ): RedirectResponse {
         abort_unless($request->user()?->canWorkOn($auditHasil->auditItem), 403);
 
@@ -643,13 +646,6 @@ class AuditController extends Controller
         $audit->update(['status' => 'in_progress']);
         $this->recordAuditActivity($audit, request()->user());
         $audit->loadMissing('company');
-        $notifications->broadcast(new AuditSystemNotification(
-            'audit_result_deleted',
-            'Hasil audit dihapus',
-            "{$request->user()->name} menghapus hasil untuk indikator {$auditItem->title} di {$audit->company->name}.",
-            route('companies.show', $audit->company, false),
-            sendMail: false,
-        ));
 
         return back()->with('success', 'Hasil audit dihapus.');
     }
@@ -667,13 +663,10 @@ class AuditController extends Controller
     }
 
     /**
-     * @param  array<string, mixed>  $validated
      * @return array<string, mixed>
      */
     private function projectMemberAttributes(
         AssignAuditPrinciplesRequest $request,
-        array $validated,
-        int $memberId,
         ProjectRole $projectRole,
     ): array {
         $attributes = [
@@ -681,14 +674,40 @@ class AuditController extends Controller
             'added_by' => $request->user()->id,
         ];
 
-        if (
-            $request->user()->isAdmin()
-            && array_key_exists($memberId, $validated['member_deadlines'] ?? [])
-        ) {
-            $attributes['deadline_at'] = $validated['member_deadlines'][$memberId];
-        }
-
         return $attributes;
+    }
+
+    /** @return Collection<int, User> */
+    private function teamRecipients(Audit $audit, User $actor): Collection
+    {
+        return User::query()
+            ->whereHas('auditProjects', fn ($query) => $query->whereKey($audit->getKey()))
+            ->where('users.id', '!=', $actor->getKey())
+            ->get();
+    }
+
+    /** @return Collection<int, User> */
+    private function findingRecipients(Audit $audit, User $actor): Collection
+    {
+        return User::query()
+            ->where(function ($query) use ($audit): void {
+                $query->where('role', 'admin')
+                    ->orWhereHas('auditProjects', fn ($projectQuery) => $projectQuery->whereKey($audit->getKey())->whereIn('project_role', [ProjectRole::LeadAudit->value, ProjectRole::LeadAuditor->value]));
+            })
+            ->where('users.id', '!=', $actor->getKey())
+            ->get();
+    }
+
+    /** @return Collection<int, User> */
+    private function completionRecipients(Audit $audit, User $actor): Collection
+    {
+        return User::query()
+            ->where(function ($query) use ($audit): void {
+                $query->where('role', 'admin')
+                    ->orWhereHas('auditProjects', fn ($projectQuery) => $projectQuery->whereKey($audit->getKey()));
+            })
+            ->where('users.id', '!=', $actor->getKey())
+            ->get();
     }
 
     private function recordAuditActivity(Audit $audit, User $actor): void
@@ -709,38 +728,6 @@ class AuditController extends Controller
         ]);
     }
 
-    private function notifyAuditManagers(
-        NotificationDispatcher $notifications,
-        int $actorId,
-        Audit $audit,
-        AuditItem $auditItem,
-        string $event,
-        string $title,
-        string $message,
-    ): void {
-        $leadUser = $audit->leadMember?->user;
-        $recipients = User::query()
-            ->whereNull('requested_role')
-            ->whereIn('role', ['admin', 'lead_audit'])
-            ->where('id', '!=', $actorId)
-            ->get();
-
-        if ($leadUser && $leadUser->id !== $actorId && $leadUser->requested_role === null) {
-            $recipients->push($leadUser);
-            $recipients = $recipients->unique('id');
-        }
-
-        $notifications->send($recipients, new AuditSystemNotification(
-            $event,
-            $title,
-            $message,
-            route('audits.show', [
-                'audit' => $audit,
-                'page' => max(1, $auditItem->principleNumber()),
-            ], false),
-        ));
-    }
-
     public function complete(Audit $audit, NotificationDispatcher $notifications): RedirectResponse
     {
         abort_unless(auth()->user()?->isLeadAuditor($audit) || auth()->user()?->isAdmin(), 403, 'Hanya Lead Auditor atau Admin yang berhak menyelesaikan audit.');
@@ -751,40 +738,20 @@ class AuditController extends Controller
         $audit->update(['status' => 'completed', 'completed_at' => now()]);
         $this->recordAuditActivity($audit, auth()->user());
 
-        $notifications->broadcast(new AuditSystemNotification(
+        $notifications->send($this->completionRecipients($audit, auth()->user()), new AuditSystemNotification(
             'audit_completed',
             'Audit selesai',
             auth()->user()->name." menandai audit {$audit->company->name} sebagai selesai.",
-            route('companies.show', $audit->company, false),
+            route('audits.completed', [], false),
             sendMail: false,
         ));
 
         return back()->with('success', 'Audit berhasil diselesaikan dan siap dicetak.');
     }
 
-    public function report(Audit $audit): View
+    public function report(Audit $audit): mixed
     {
-        abort_unless(auth()->user() !== null && $audit->userCanAccessReport(auth()->user()), 403);
-
-        $audit->load([
-            'company',
-            'items.hasils.evidences',
-            'findings',
-            'assignees',
-            'leadMember.user',
-            'members.user',
-        ]);
-        $teamAuditorNames = $audit->members
-            ->reject(fn (AuditProjectMember $member): bool => $member->isLead())
-            ->map(fn (AuditProjectMember $member): ?string => $member->user?->name)
-            ->filter()
-            ->values();
-
-        return view('audits.report', [
-            'audit' => $audit,
-            'teamAuditorNames' => $teamAuditorNames,
-            'evidenceUrls' => $this->evidenceUrls($audit->items),
-        ]);
+        return redirect()->route('audits.pdf', $audit);
     }
 
     public function pdf(Audit $audit, Request $request): mixed

@@ -21,14 +21,20 @@ Route::middleware('auth')->group(function (): void {
     Route::post('notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::post('notifications/{notificationId}/read', [NotificationController::class, 'read'])->name('notifications.read');
     Route::get('/', DashboardController::class)->name('dashboard');
+    Route::get('audit-selesai', [DashboardController::class, 'completedAudits'])->name('audits.completed');
+    Route::middleware('role:admin,auditor')->group(function (): void {
+        Route::get('temuan-ketidaksesuaian', [DashboardController::class, 'findings'])->name('audits.findings');
+    });
     Route::resource('companies', CompanyController::class);
     Route::get('certification-process/{category}', [CertificationProcessController::class, 'index'])
         ->name('certification-process.index');
-    Route::get('certification-process/{category}/{company}', [CertificationProcessController::class, 'show'])
+    Route::get('proses-sertifikasi/{category}/perusahaan/{company}', [CertificationProcessController::class, 'projects'])
+        ->name('certification-process.projects');
+    Route::get('certification-process/{category}/audit/{audit}', [CertificationProcessController::class, 'show'])
         ->name('certification-process.show');
-    Route::put('certification-process/{category}/{company}', [CertificationProcessController::class, 'update'])
+    Route::put('certification-process/{category}/audit/{audit}', [CertificationProcessController::class, 'update'])
         ->name('certification-process.update');
-    Route::get('certification-process/{category}/{company}/documents/{document}', [CertificationProcessController::class, 'download'])
+    Route::get('certification-process/{category}/audit/{audit}/documents/{document}', [CertificationProcessController::class, 'download'])
         ->name('certification-process.documents.download');
     Route::get('audits/assignments', [AuditController::class, 'assignmentsIndex'])
         ->name('audits.assignments.index');

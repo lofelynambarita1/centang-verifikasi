@@ -40,7 +40,6 @@
             <div class="notification-overview__copy">
                 <span class="notification-overview__eyebrow">Aktivitas sistem</span>
                 <h2>Semua kabar penting, dalam satu tempat</h2>
-                <p>Perubahan perusahaan, audit, penugasan tim, review checklist, pengguna, serta pengingat deadline pengisian ISPO tersedia di sini.</p>
             </div>
             <div class="notification-overview__stats">
                 <div>
@@ -57,7 +56,6 @@
         <div class="notification-section-heading">
             <div>
                 <h2>Aktivitas terbaru</h2>
-                <p>Urutan terbaru ditampilkan lebih dahulu.</p>
             </div>
         </div>
 
@@ -101,7 +99,6 @@
                         </svg>
                     </span>
                     <h3>Belum ada aktivitas</h3>
-                    <p>Notifikasi muncul saat aktivitas sistem berubah. Pengingat deadline dan keterlambatan pengisian ISPO akan tampil otomatis.</p>
                 </div>
             @endforelse
         </section>

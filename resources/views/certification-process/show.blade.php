@@ -6,20 +6,21 @@
 
 @section('content')
     <div class="certification-page">
-        <a class="certification-back-link" href="{{ route('certification-process.index', $category->value) }}">
-            <span aria-hidden="true">&larr;</span> Kembali ke daftar {{ $category->label() }}
-        </a>
+        <a class="back-button" href="{{ route('certification-process.projects', [$category->value, $company]) }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Kembali</span></a>
 
         @if ($canManageProcess)
-            <p class="page-intro">Kelola dokumen, laporan, review, dan sertifikat untuk proses {{ $category->label() }} perusahaan ini.</p>
+            @if (! $canEditProcess)
+                <div class="alert alert--info">Mode Read-Only. Anda dapat melihat progres dan mengunduh dokumen, tetapi tidak dapat mengubah proses ini.</div>
+            @endif
 
             @if ($errors->any())
                 <div class="form-error" role="alert">{{ $errors->first() }}</div>
             @endif
 
-            <form class="certification-form" method="POST" action="{{ route('certification-process.update', [$category->value, $company]) }}" enctype="multipart/form-data">
+            <form class="certification-form" method="POST" action="{{ route('certification-process.update', [$category->value, $audit]) }}" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
+                <fieldset @disabled(! $canEditProcess)>
                 <section class="certification-section" aria-labelledby="summary-document-title">
                     <div class="certification-section__heading">
                         <span class="certification-section__number">01</span>
@@ -37,7 +38,7 @@
                         <p class="certification-field-error">{{ $message }}</p>
                     @enderror
                     @if ($process->summary_document_path)
-                        <a class="certification-file-link" href="{{ route('certification-process.documents.download', [$category->value, $company, 'summary']) }}">Lihat / unduh laporan ringkas</a>
+                        <a class="certification-file-link" href="{{ route('certification-process.documents.download', [$category->value, $audit, 'summary']) }}">Lihat / unduh laporan ringkas</a>
                     @endif
                 </section>
 
@@ -58,7 +59,7 @@
                         <p class="certification-field-error">{{ $message }}</p>
                     @enderror
                     @if ($process->audit_correction_document_path)
-                        <a class="certification-file-link" href="{{ route('certification-process.documents.download', [$category->value, $company, 'correction']) }}">Lihat / unduh dokumen perbaikan</a>
+                        <a class="certification-file-link" href="{{ route('certification-process.documents.download', [$category->value, $audit, 'correction']) }}">Lihat / unduh dokumen perbaikan</a>
                     @endif
                 </section>
 
@@ -100,6 +101,29 @@
                             <p>Unggah sertifikat PDF. QR code akan dibuat otomatis setelah disimpan.</p>
                         </div>
                     </div>
+                    @if ($audit->terbit_sertifikat)
+                    <div class="certification-certificate-fields">
+                        <div class="form-grid">
+                            <div class="field">
+                                <label for="nomor_sertifikat">Nomor Sertifikat</label>
+                                <input id="nomor_sertifikat" name="nomor_sertifikat" value="{{ old('nomor_sertifikat', $audit->nomor_sertifikat) }}">
+                            </div>
+                            <div class="field">
+                                <label for="tanggal_terbit_sertifikat">Tanggal Terbit</label>
+                                <input id="tanggal_terbit_sertifikat" name="tanggal_terbit_sertifikat" type="date" value="{{ old('tanggal_terbit_sertifikat', $audit->tanggal_terbit_sertifikat?->format('Y-m-d')) }}">
+                            </div>
+                        </div>
+                        <label class="certification-upload" for="file_sertifikat">
+                            <span>Upload File Sertifikat (PDF)</span>
+                            <input id="file_sertifikat" name="file_sertifikat" type="file" accept=".pdf,application/pdf">
+                            <small>Maksimal 20 MB · PDF</small>
+                        </label>
+                        @if ($audit->file_sertifikat)
+                            <p class="cell-meta">File sertifikat sudah tersimpan.</p>
+                        @endif
+                    </div>
+                    @endif
+                    @if ($audit->terbit_sertifikat)
                     <label class="certification-upload" for="certificate_document">
                         <span>Pilih sertifikat PDF</span>
                         <input id="certificate_document" name="certificate_document" type="file" accept=".pdf,application/pdf">
@@ -109,7 +133,7 @@
                         <p class="certification-field-error">{{ $message }}</p>
                     @enderror
                     @if ($process->certificate_document_path)
-                        <a class="certification-file-link" href="{{ route('certification-process.documents.download', [$category->value, $company, 'certificate']) }}">Lihat / unduh sertifikat</a>
+                        <a class="certification-file-link" href="{{ route('certification-process.documents.download', [$category->value, $audit, 'certificate']) }}">Lihat / unduh sertifikat</a>
                     @endif
 
                     @if ($qrCodeDataUri)
@@ -122,15 +146,18 @@
                             </div>
                         </div>
                     @endif
+                    @endif
                 </section>
 
+                </fieldset>
                 <div class="certification-form__actions">
                     <span>Dokumen tersimpan privat. Hanya sertifikat dengan QR khusus yang dapat dilihat publik.</span>
-                    <button class="btn btn--primary" type="submit">Simpan proses sertifikasi</button>
+                    @if ($canEditProcess)
+                        <button class="btn btn--primary" type="submit">Simpan proses sertifikasi</button>
+                    @endif
                 </div>
             </form>
         @else
-            <p class="page-intro">Progres yang ditampilkan hanya mencakup prinsip audit yang ditugaskan kepada Anda.</p>
 
             <section class="certification-progress-list" aria-label="Progres prinsip audit yang ditugaskan">
                 @forelse ($assignedPrincipleProgress as $progress)
@@ -166,3 +193,4 @@
         @endif
     </div>
 @endsection
+

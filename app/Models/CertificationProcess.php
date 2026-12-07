@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class CertificationProcess extends Model
 {
     protected $fillable = [
-        'company_id',
+        'audit_id',
         'category',
         'summary_document_path',
         'audit_correction_document_path',
@@ -26,8 +26,8 @@ class CertificationProcess extends Model
         ];
     }
 
-    public function company(): BelongsTo
+    public function audit(): BelongsTo
     {
-        return $this->belongsTo(Company::class);
+        return $this->belongsTo(Audit::class);
     }
 }

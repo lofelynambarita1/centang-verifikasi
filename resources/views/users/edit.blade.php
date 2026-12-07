@@ -3,7 +3,6 @@
 @section('eyebrow', 'AKSES TIM')
 @section('heading', 'Edit pengguna')
 @section('content')
-<p class="page-intro">Perbarui identitas dan kewenangan pengguna.</p>
 <section class="panel panel--pad form-card">
     <form class="form" method="POST" action="{{ route('users.update', $user) }}">
         @csrf

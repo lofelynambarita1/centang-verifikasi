@@ -34,6 +34,10 @@ class AppServiceProvider extends ServiceProvider
                 ? Audit::query()
                     ->with('company:id,name')
                     ->whereIn('status', ['pending', 'in_progress'])
+                    ->when(! $user->isAdmin(), fn ($query) => $query->where(function ($scope) use ($user): void {
+                        $scope->whereHas('members', fn ($members) => $members->where('user_id', $user->getKey()))
+                            ->orWhereHas('assignees', fn ($assignees) => $assignees->whereKey($user->getKey()));
+                    }))
                     ->whereNotNull('due_date')
                     ->whereDate('due_date', '<=', $today->copy()->addDays(7)->toDateString())
                     ->orderBy('due_date')

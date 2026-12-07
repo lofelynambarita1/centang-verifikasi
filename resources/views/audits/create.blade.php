@@ -9,11 +9,6 @@
 @endsection
 
 @section('content')
-    <p class="page-intro">
-        Inisialisasi proyek audit ISPO baru untuk perusahaan / unit kebun. Tentukan tanggal audit dan pilih Lead Auditor.
-        Checklist akan dibuat secara otomatis sesuai ruang lingkup proyek.
-    </p>
-
     <section class="panel panel--pad form-card">
         @if ($errors->any())
             <div class="form-error" role="alert" style="margin-bottom: 1.5rem; padding: 0.75rem 1rem; border-radius: 6px; background-color: var(--danger-surface, #fee2e2); color: var(--danger-text, #991b1b); font-size: 0.9rem;">
@@ -61,7 +56,7 @@
                 </div>
 
                 <div class="field">
-                    <label for="end_date">Tanggal Selesai Audit <span style="color: var(--danger, #dc2626);">*</span></label>
+                    <label for="end_date">Tanggal Selesai / Deadline Proyek <span style="color: var(--danger, #dc2626);">*</span></label>
                     <input id="end_date" type="date" name="end_date" value="{{ old('end_date', now()->addDays(7)->format('Y-m-d')) }}" required>
                 </div>
 
@@ -96,6 +91,11 @@
                         Lead Auditor bertugas memimpin proyek ini, mengisi checklist, memvalidasi hasil audit, dan mencetak laporan ISPO.
                     </div>
                 </div>
+
+                <label class="check-control field--wide" for="terbit_sertifikat">
+                    <input id="terbit_sertifikat" name="terbit_sertifikat" type="checkbox" value="1" @checked(old('terbit_sertifikat'))>
+                    <span>Proyek ini menerbitkan Sertifikat ISPO</span>
+                </label>
             </div>
 
             <div class="form-actions" style="margin-top: 2rem; display: flex; gap: 0.75rem; align-items: center;">

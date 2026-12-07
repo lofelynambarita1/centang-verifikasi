@@ -17,7 +17,7 @@
 
 @section('actions')
     <div class="app-topbar__actions">
-        <a class="btn btn--ghost" href="{{ route('companies.index') }}">Kembali</a>
+        <a class="back-button" href="{{ route('companies.index') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Kembali</span></a>
         <a class="btn btn--primary" href="{{ route('companies.edit', $company) }}">Edit data</a>
     </div>
 @endsection
@@ -60,7 +60,6 @@
             <div class="panel__head company-history__head">
                 <div>
                     <h2 id="company-history-title">Riwayat audit</h2>
-                    <p>Seluruh kegiatan verifikasi untuk perusahaan ini</p>
                 </div>
                 <span class="company-history__count">
                     {{ $company->audits->count() }} audit
@@ -117,7 +116,10 @@
                                     <span class="progress__pct">{{ $progress }}%</span>
                                 </div>
                             </td>
-                            <td><a class="btn btn--ghost btn--sm company-audit-table__action" href="{{ route('audits.show', $audit) }}">Buka audit</a></td>
+                            <td>
+                                <a class="btn btn--ghost btn--sm company-audit-table__action" href="{{ route('audits.show', $audit) }}">Buka audit</a>
+                                <a class="btn btn--ghost btn--sm company-audit-table__action" href="{{ route('audits.pdf', $audit) }}" target="_blank" rel="noopener noreferrer">Download PDF</a>
+                            </td>
                         </tr>
                     @empty
                         <tr>

@@ -21,7 +21,6 @@
 
 @section('actions')
     <div class="page-actions">
-        <a class="btn btn--outline" href="{{ route('companies.index') }}">Perusahaan</a>
         <a class="btn btn--outline" href="{{ route('companies.edit', $audit->company) }}">Edit data</a>
 
         @if ($canDownloadReport)
@@ -30,7 +29,7 @@
                     Cetak laporan
                 </button>
                 <div class="menu-split__panel" id="audit-export-menu" role="menu" aria-label="Export laporan">
-                    <a class="menu-split__item" href="{{ route('audits.report', $audit) }}" role="menuitem">Cetak laporan</a>
+                    <a class="menu-split__item" href="{{ route('audits.pdf', $audit) }}" target="_blank" rel="noopener noreferrer" role="menuitem">Cetak laporan</a>
                     <a class="menu-split__item" href="{{ route('audits.pdf', $audit) }}" target="_blank" rel="noopener noreferrer" role="menuitem">Preview PDF</a>
                     <a class="menu-split__item menu-split__item--primary" href="{{ route('audits.pdf', ['audit' => $audit, 'download' => 1]) }}" role="menuitem">Unduh Laporan PDF</a>
                 </div>
@@ -97,6 +96,35 @@
 @endpush
 
 @section('content')
+    @if ($isReadOnly)
+        <div class="alert alert--info">Mode baca saja. Proyek ini merupakan riwayat audit atau tidak sedang ditugaskan kepada Anda.</div>
+    @endif
+
+    @if ($previousAudits->isNotEmpty())
+        <section class="panel panel--pad" aria-labelledby="previous-audits-title">
+            <div class="panel__head">
+                <div>
+                    <span class="field-label">Referensi</span>
+                    <h2 id="previous-audits-title">Referensi Audit Sebelumnya</h2>
+                </div>
+                <span class="company-history__count">{{ $previousAudits->count() }} audit selesai</span>
+            </div>
+            <div class="stack-list">
+                @foreach ($previousAudits as $previousAudit)
+                    <div class="stack-list__item">
+                        <div>
+                            <strong>{{ $previousAudit->title ?: 'Audit sebelumnya' }}</strong>
+                            <span>{{ $previousAudit->start_date?->format('Y') ?: $previousAudit->created_at?->format('Y') }} · {{ $previousAudit->items->whereNotNull('status')->count() }} indikator dinilai</span>
+                        </div>
+                        <div class="stack-list__actions">
+                            <a class="btn btn--ghost btn--sm" href="{{ route('audits.show', $previousAudit) }}">Lihat hasil</a>
+                            <a class="btn btn--ghost btn--sm" href="{{ route('audits.pdf', $previousAudit) }}" target="_blank" rel="noopener noreferrer">Download PDF</a>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
     <section class="hero">
         <div class="hero__head">
             <div>
@@ -121,10 +149,11 @@
             <div class="meta-row"><span>Tanggal Audit</span><b>:</b><strong>{{ $audit->start_date && $audit->end_date
                 ? ($audit->start_date->locale('id')->translatedFormat('d F Y').' – '.$audit->end_date->locale('id')->translatedFormat('d F Y'))
                 : ($audit->due_date?->locale('id')->translatedFormat('d F Y') ?: '-') }}</strong></div>
+            <div class="meta-row"><span>Deadline Proyek</span><b>:</b><strong>{{ $audit->due_date?->locale('id')->translatedFormat('d F Y') ?: '-' }}</strong></div>
         </div>
     </section>
 
-    <section class="audit-summary" aria-label="{{ $canViewAllProgress ? 'Progres verifikasi keseluruhan' : 'Progres prinsip yang ditugaskan' }}">
+    <section class="audit-summary audit-summary--combined" aria-label="{{ $canViewAllProgress ? 'Progres verifikasi keseluruhan' : 'Progres prinsip yang ditugaskan' }}">
         <div class="summary-head">
             <strong>{{ $canViewAllProgress ? 'Progres verifikasi keseluruhan' : 'Progres prinsip yang ditugaskan' }}</strong>
             <div class="summary-metric">
@@ -176,17 +205,28 @@
     @endcan
 
     @if ($isIspoChecklist && $principleProgress !== [])
-        <section class="audit-principle-progress" aria-label="Progres verifikasi per prinsip">
+        <section class="audit-principle-progress audit-summary__principle-details" aria-label="Progres verifikasi per prinsip">
             <div class="audit-principle-progress__heading">
-                <h2>{{ $canViewAllProgress ? 'Progres semua prinsip' : 'Progres prinsip yang ditugaskan' }}</h2>
-                <p>{{ $canViewAllProgress ? 'Persentase penilaian untuk seluruh prinsip audit.' : 'Persentase hanya untuk prinsip yang menjadi tanggung jawab Anda.' }}</p>
+                <h2>{{ $filterMyPrinciples ? 'Prinsip yang menjadi tugas Anda' : 'Semua prinsip audit' }}</h2>
+                <p>{{ $filterMyPrinciples ? 'Pilih kartu prinsip yang menjadi tanggung jawab Anda.' : 'Pilih kartu prinsip sebagai referensi.' }}</p>
+            </div>
+            <div class="principle-filter" role="group" aria-label="Filter prinsip">
+                @if ($assignedPrinciples !== [])
+                    <a class="principle-filter__option {{ $filterMyPrinciples ? 'is-active' : '' }}" href="{{ route('audits.show', ['audit' => $audit, 'principle' => 'mine']) }}">Tugas Saya <span>{{ count($assignedPrinciples) }}</span></a>
+                @endif
+                <a class="principle-filter__option {{ ! $filterMyPrinciples ? 'is-active' : '' }}" href="{{ route('audits.show', ['audit' => $audit, 'principle' => 'all']) }}">Semua Prinsip <span>{{ $audit->principleCount() }}</span></a>
             </div>
             <div class="audit-principle-progress__grid">
                 @foreach ($principleProgress as $principle)
-                    <article class="audit-principle-progress__item" data-principle="{{ $principle['principle'] }}">
+                    @php
+                        $principleNumber = (int) $principle['principle'];
+                        $isSelectedPrinciple = $currentPrinciple === $principleNumber;
+                        $isMyPrinciple = in_array($principleNumber, $assignedPrinciples, true);
+                    @endphp
+                    <a class="audit-principle-progress__item {{ $isSelectedPrinciple ? 'is-selected' : '' }}" data-principle="{{ $principleNumber }}" href="{{ route('audits.show', ['audit' => $audit, 'page' => $loop->iteration, 'principle' => $filterMyPrinciples ? 'mine' : 'all']) }}">
                         <div class="audit-principle-progress__label">
-                            <strong>Prinsip {{ $principle['principle'] }}</strong>
-                            <span>{{ $principle['percentage'] }}%</span>
+                            <strong>Prinsip {{ $principleNumber }}</strong>
+                            <span>@if ($isMyPrinciple)<small class="principle-badge">Tugas Anda</small>@endif {{ $principle['percentage'] }}%</span>
                         </div>
                         <div
                             class="audit-principle-progress__track"
@@ -200,7 +240,8 @@
                             <span style="width: {{ $principle['percentage'] }}%"></span>
                         </div>
                         <span class="audit-principle-progress__count">{{ $principle['verified'] }} / {{ $principle['total'] }} indikator selesai</span>
-                    </article>
+                        <span class="audit-principle-progress__pic">PIC: {{ $assigneesByPrinciple->get($principleNumber, 'Belum ditugaskan') }}</span>
+                    </a>
                 @endforeach
             </div>
         </section>
@@ -208,18 +249,29 @@
 
     <div class="tabs" role="navigation" aria-label="Pilih prinsip">
         @if ($isIspoChecklist)
+            <div class="tabs__filters" role="group" aria-label="Filter prinsip">
+                @if ($assignedPrinciples !== [])
+                    <a class="tab {{ $filterMyPrinciples ? 'active' : '' }}" href="{{ route('audits.show', ['audit' => $audit, 'principle' => 'mine']) }}">Tugas Saya</a>
+                @endif
+                <a class="tab {{ ! $filterMyPrinciples ? 'active' : '' }}" href="{{ route('audits.show', ['audit' => $audit, 'principle' => 'all']) }}">Semua Prinsip</a>
+            </div>
             @foreach ($principles as $principleNumber => $principleItems)
                 @php
                     $hasNonCompliantItems = $principleItems->contains(fn ($item): bool => $item->status === 'non_compliant');
+                    $principlePic = $assigneesByPrinciple->get($principleNumber, 'Belum ditugaskan');
                 @endphp
                 <a
-                    class="tab {{ $currentPage === $principleNumber ? 'active' : '' }} {{ $hasNonCompliantItems ? 'tab--non-compliant' : '' }}"
-                    href="{{ route('audits.show', ['audit' => $audit, 'page' => $principleNumber]) }}"
+                    class="tab {{ $currentPrinciple === $principleNumber ? 'active' : '' }} {{ $hasNonCompliantItems ? 'tab--non-compliant' : '' }}"
+                    href="{{ route('audits.show', ['audit' => $audit, 'page' => $principleNumber, 'principle' => $filterMyPrinciples ? 'mine' : 'all']) }}"
                     aria-label="Prinsip {{ $principleNumber }} · {{ $principleItems->count() }} indikator{{ $hasNonCompliantItems ? ', terdapat indikator tidak memenuhi' : '' }}"
                 >
                     Prinsip {{ $principleNumber }} · {{ $principleItems->count() }}
                     @if ($hasNonCompliantItems)
                         <span class="tab__warning" aria-hidden="true">!</span>
+                    @endif
+                    <span class="tab__mine">PIC: {{ $principlePic }}</span>
+                    @if (in_array((int) $principleNumber, $assignedPrinciples, true))
+                        <span class="tab__mine">Tugas Anda</span>
                     @endif
                 </a>
             @endforeach
@@ -233,11 +285,15 @@
     <section class="checklist-block" aria-label="Prinsip verifikasi">
         @php
             $principleTitles = $audit->principleTitles();
-            $activePrinciple = $isIspoChecklist ? $currentPage : 1;
+            $activePrinciple = $isIspoChecklist ? $currentPrinciple : 1;
         @endphp
         <div class="principle-head">
             <span class="num">Prinsip {{ $activePrinciple }}</span>
             <h2>{{ $principleTitles[$activePrinciple] ?? '' }}</h2>
+            <span class="chip chip--todo">PIC: {{ $assigneesByPrinciple->get($activePrinciple, 'Belum ditugaskan') }}</span>
+            @if (in_array((int) $activePrinciple, $assignedPrinciples, true))
+                <span class="chip chip--done">Tugas Anda</span>
+            @endif
         </div>
 
         @php
@@ -298,6 +354,16 @@
                         @endif
 
                         <div class="hasil-block">
+                            @php $previousReference = $previousAuditItems->get($item->title); @endphp
+                            @if ($previousReference)
+                                <details class="panel panel--subtle" style="margin-bottom: 1rem">
+                                    <summary>Referensi indikator dari {{ $previousReference['audit']->title ?: 'audit sebelumnya' }}</summary>
+                                    <p><strong>Status:</strong> {{ $previousReference['item']->status === 'compliant' ? 'Memenuhi' : ($previousReference['item']->status === 'non_compliant' ? 'Tidak memenuhi' : ($previousReference['item']->status === 'not_applicable' ? 'NA' : 'Belum diperiksa')) }}</p>
+                                    @foreach ($previousReference['item']->hasils as $previousResult)
+                                        <p>{{ $previousResult->content ?: 'Tidak ada catatan hasil audit.' }}</p>
+                                    @endforeach
+                                </details>
+                            @endif
                             <div class="hasil-head">
                                 <span class="field-label">Hasil Audit</span>
                                 <span class="hasil-count">{{ $item->hasils->count() }} hasil</span>
@@ -462,17 +528,17 @@
                 @if ($currentPage <= 1)
                     <button type="button" class="btn btn--ghost btn--sm" disabled>Prinsip sebelumnya</button>
                 @else
-                    <a class="btn btn--ghost btn--sm" href="{{ route('audits.show', ['audit' => $audit, 'page' => $currentPage - 1]) }}">Prinsip sebelumnya</a>
+                    <a class="btn btn--ghost btn--sm" href="{{ route('audits.show', ['audit' => $audit, 'page' => $currentPage - 1, 'principle' => $filterMyPrinciples ? 'mine' : 'all']) }}">Prinsip sebelumnya</a>
                 @endif
 
                 @if ($isIspoChecklist)
-                    <span>Prinsip {{ $currentPage }} dari {{ $audit->principleCount() }}</span>
+                    <span>Prinsip {{ $currentPage }} dari {{ $principles->count() }}</span>
                 @else
                     <span>Halaman {{ $currentPage }} dari {{ $items->lastPage() }} prinsip</span>
                 @endif
 
-                @if ($currentPage < ($isIspoChecklist ? $audit->principleCount() : $items->lastPage()))
-                    <a class="btn btn--ghost btn--sm" href="{{ route('audits.show', ['audit' => $audit, 'page' => $currentPage + 1]) }}">Prinsip berikutnya</a>
+                @if ($currentPage < ($isIspoChecklist ? $principles->count() : $items->lastPage()))
+                    <a class="btn btn--ghost btn--sm" href="{{ route('audits.show', ['audit' => $audit, 'page' => $currentPage + 1, 'principle' => $filterMyPrinciples ? 'mine' : 'all']) }}">Prinsip berikutnya</a>
                 @else
                     <button type="button" class="btn btn--ghost btn--sm" disabled>Prinsip berikutnya</button>
                 @endif

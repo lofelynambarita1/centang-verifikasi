@@ -8,6 +8,7 @@ use App\Models\Company;
 use App\Models\User;
 use App\Support\AuditProgressSummary;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 
 class DashboardController extends Controller
 {
@@ -18,6 +19,7 @@ class DashboardController extends Controller
         $search = trim((string) request()->query('search', ''));
 
         $companies = Company::query()
+            ->whereHas('audits', fn (Builder $query): Builder => $query->visibleTo($viewer))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($companyQuery) use ($search): void {
                     $companyQuery->where('name', 'like', "%{$search}%")
@@ -25,7 +27,7 @@ class DashboardController extends Controller
                         ->orWhere('address', 'like', "%{$search}%");
                 });
             })
-            ->with(['audits' => fn ($query) => $query->latest()->with([
+            ->with(['audits' => fn ($query) => $query->visibleTo($viewer)->latest()->with([
                 'company:id,name',
                 'items:id,audit_id,title,status',
                 'leadMember.user:id,name,role,requested_role',
@@ -36,15 +38,25 @@ class DashboardController extends Controller
             ->get();
 
         $audits = $companies->flatMap->audits->values();
-        if (! $canViewAllProgress) {
-            $audits = $audits
-                ->filter(fn (Audit $audit): bool => $audit->assignees->contains(
-                    fn (User $assignee): bool => $assignee->is($viewer),
-                ))
-                ->values();
-        }
-
-        $activeAudits = $audits->whereIn('status', ['pending', 'in_progress'])->values();
+        $activeAudits = Audit::visibleTo($viewer)
+            ->whereIn('status', ['pending', 'in_progress'])
+            ->when($search !== '', fn (Builder $query): Builder => $query->whereHas(
+                'company',
+                fn (Builder $companyQuery): Builder => $companyQuery
+                    ->where('name', 'like', "%{$search}%")
+                    ->orWhere('industry', 'like', "%{$search}%")
+                    ->orWhere('address', 'like', "%{$search}%"),
+            ))
+            ->with([
+                'company:id,name',
+                'items:id,audit_id,title,status',
+                'leadMember.user:id,name,role,requested_role',
+                'members.user:id,name,role,requested_role',
+                'assignees:id,name',
+            ])
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
         $dashboardProgress = $audits->mapWithKeys(function (Audit $audit) use ($canViewAllProgress, $viewer): array {
             $assignedPrinciples = $audit->assignees
                 ->filter(fn (User $assignee): bool => $assignee->is($viewer))
@@ -75,7 +87,7 @@ class DashboardController extends Controller
         $totalItems = $items->count();
         $verifiedItems = $items->whereIn('status', ['compliant', 'non_compliant', 'not_applicable'])->count();
         $metItems = $items->where('status', 'compliant')->count();
-        $notMetItems = $items->where('status', 'non_compliant')->count();
+        $notMetItems = AuditItem::query()->where('status', 'non_compliant')->count();
         $notApplicableItems = $items->where('status', 'not_applicable')->count();
         $pendingItems = $items->where('status', 'pending')->count();
         $statusCompanies = collect([
@@ -125,5 +137,25 @@ class DashboardController extends Controller
                 'not_met_items' => $notMetItems,
             ],
         ]);
+    }
+
+    public function completedAudits(): View
+    {
+        $audits = Audit::visibleTo(request()->user())->where('status', 'completed')
+            ->with(['company:id,name', 'leadMember.user:id,name', 'members.user:id,name'])
+            ->latest('completed_at')->latest()->get();
+
+        return view('audits.completed', ['audits' => $audits]);
+    }
+
+    public function findings(): View
+    {
+        $audits = Audit::visibleTo(request()->user())
+            ->whereHas('items', fn (Builder $query): Builder => $query->where('status', 'non_compliant'))
+            ->withCount(['items as findings_count' => fn (Builder $query): Builder => $query->where('status', 'non_compliant')])
+            ->with(['company:id,name', 'leadMember.user:id,name', 'members.user:id,name'])
+            ->latest()->get();
+
+        return view('audits.findings', ['audits' => $audits]);
     }
 }
