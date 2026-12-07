@@ -366,13 +366,17 @@
                             @endif
                             <div class="hasil-head">
                                 <span class="field-label">Hasil Audit</span>
-                                <span class="hasil-count">{{ $item->hasils->count() }} hasil</span>
+                                <span class="hasil-count" data-hasil-count>{{ $item->hasils->count() }} hasil</span>
                             </div>
 
                             <div class="hasil-list">
                                 @forelse ($item->hasils as $hasil)
-                                    <div class="hasil-card">
+                                    <div class="hasil-card" id="hasil-{{ $hasil->id }}" data-hasil-card>
                                         @if ($canEditItem)
+                                            <div class="hasil-card__toolbar">
+                                                <button class="hasil-card__action" type="button" data-focus-hasil aria-label="Edit hasil audit"><span aria-hidden="true">✎</span> Edit</button>
+                                                <button class="hasil-card__action hasil-card__action--danger" type="button" data-delete-hasil aria-label="Hapus hasil audit"><span aria-hidden="true">⌫</span> Hapus</button>
+                                            </div>
                                             <form method="POST" action="{{ route('audit-hasils.update', $hasil) }}" enctype="multipart/form-data" class="hasil-form" data-async-evidence-form>
                                                 @csrf
                                                 @method('PUT')
@@ -417,7 +421,7 @@
                                                     <button class="save-btn" type="submit">Simpan</button>
                                                 </div>
                                             </form>
-                                            <form method="POST" action="{{ route('audit-hasils.destroy', $hasil) }}" class="hasil-delete" onsubmit="return confirm('Hapus hasil audit ini?')">
+                                            <form method="POST" action="{{ route('audit-hasils.destroy', $hasil) }}" class="hasil-delete" data-delete-hasil-form>
                                                 @csrf
                                                 @method('DELETE')
                                                 <input type="hidden" name="page" value="{{ $currentPage }}">
@@ -467,8 +471,8 @@
                             </div>
 
                             @if ($canEditItem)
-                                <details class="hasil-add">
-                                    <summary>Tambah hasil audit</summary>
+                                <div class="hasil-add" data-hasil-add>
+                                    <button class="hasil-add__trigger" type="button" data-open-hasil-add>+ Tambah Poin Hasil Audit</button>
                                     <div class="add-form">
                                         <form method="POST" action="{{ route('audit-items.hasil.store', $item) }}" enctype="multipart/form-data" class="hasil-form" data-async-evidence-form data-hasil-list>
                                             @csrf
@@ -479,11 +483,14 @@
                                                     <input type="file" name="evidence[]" accept=".pdf,.jpg,.jpeg,.png" multiple>
                                                     <span>Pilih file</span>
                                                 </label>
-                                                <button class="save-btn" type="submit">Tambah</button>
+                                                <div class="hasil-add__actions">
+                                                    <button class="save-btn" type="submit">Tambah</button>
+                                                    <button class="hasil-add__cancel" type="button" data-cancel-hasil-add>Batal</button>
+                                                </div>
                                             </div>
                                         </form>
                                     </div>
-                                </details>
+                                </div>
                             @endif
                         </div>
                     </div>

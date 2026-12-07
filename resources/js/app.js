@@ -1,10 +1,3 @@
-document.querySelectorAll('.hasil-add').forEach((details) => {
-    details.addEventListener('toggle', () => {
-        const summary = details.querySelector('summary');
-        if (summary) summary.setAttribute('aria-expanded', details.open ? 'true' : 'false');
-    });
-});
-
 const showAsyncToast = (message, isError = false) => {
     const toast = document.createElement('div');
     toast.className = `app-toast ${isError ? 'app-toast--overdue' : 'app-toast--success'}`;
@@ -12,7 +5,24 @@ const showAsyncToast = (message, isError = false) => {
     toast.innerHTML = `<div class="app-toast__body"><strong>${isError ? 'Gagal' : 'Aktivitas berhasil'}</strong><p></p></div>`;
     toast.querySelector('p').textContent = message;
     document.querySelector('.toast-stack')?.appendChild(toast);
-    window.setTimeout(() => toast.remove(), 8000);
+    window.setTimeout(() => toast.remove(), 2500);
+};
+
+const jsonResponse = async (response, fallbackMessage) => {
+    const text = await response.text();
+    let payload = {};
+    try {
+        payload = text ? JSON.parse(text) : {};
+    } catch {
+        payload = {};
+    }
+    if (!response.ok) {
+        const validationMessage = payload.errors
+            ? Object.values(payload.errors).flat().join(' ')
+            : null;
+        throw new Error(payload.message || validationMessage || `${fallbackMessage} (${response.status})`);
+    }
+    return payload;
 };
 
 const appendEvidenceTile = (gallery, url, deleteUrl = null, temporary = false) => {
@@ -45,7 +55,22 @@ const appendHasil = (form, hasil) => {
     const card = document.createElement('div');
     card.className = 'hasil-card';
     card.id = `hasil-${hasil.id}`;
-    card.innerHTML = `<p>${hasil.content || 'Tidak ada catatan hasil audit.'}</p>`;
+    card.dataset.hasilCard = 'true';
+    card.innerHTML = `<div class="hasil-card__toolbar"><button class="hasil-card__action" type="button" data-focus-hasil aria-label="Edit hasil audit">✎ Edit</button><button class="hasil-card__action hasil-card__action--danger" type="button" data-delete-hasil aria-label="Hapus hasil audit">⌫ Hapus</button></div>`;
+    const editForm = form.cloneNode(true);
+    editForm.action = hasil.update_url;
+    editForm.method = 'PUT';
+    editForm.removeAttribute('data-hasil-list');
+    editForm.querySelector('textarea[name="content"]').value = hasil.content || '';
+    const submit = editForm.querySelector('button[type="submit"]');
+    if (submit) submit.textContent = 'Simpan Perubahan';
+    card.appendChild(editForm);
+    const deleteForm = document.createElement('form');
+    deleteForm.action = hasil.delete_url;
+    deleteForm.method = 'POST';
+    deleteForm.dataset.deleteHasilForm = 'true';
+    deleteForm.innerHTML = `<input type="hidden" name="_token" value="${form.querySelector('input[name="_token"]')?.value || ''}"><input type="hidden" name="_method" value="DELETE">`;
+    card.appendChild(deleteForm);
     const gallery = document.createElement('div');
     gallery.className = 'evidence-gallery';
     gallery.dataset.evidenceGallery = 'true';
@@ -53,6 +78,9 @@ const appendHasil = (form, hasil) => {
     (hasil.extra_evidence_urls || []).forEach((url) => appendEvidenceTile(gallery, url));
     card.appendChild(gallery);
     list.appendChild(card);
+    evidencePreviewAndSubmit();
+    const count = form.closest('.hasil-block')?.querySelector('[data-hasil-count]');
+    if (count) count.textContent = `${list.querySelectorAll('.hasil-card').length} hasil`;
 };
 
 const submitEvidenceAsync = async (form) => {
@@ -67,12 +95,19 @@ const submitEvidenceAsync = async (form) => {
     const response = await fetch(form.action, {
         method: form.method || 'POST',
         body: formData,
-        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-TOKEN': form.querySelector('input[name="_token"]')?.value || '',
+        },
     });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.message || 'Upload bukti gagal.');
+    const payload = await jsonResponse(response, 'Upload bukti gagal.');
     if (payload.hasil && form.hasAttribute('data-hasil-list')) {
         appendHasil(form, payload.hasil);
+        const addContainer = form.closest('[data-hasil-add]');
+        addContainer?.classList.remove('is-open');
+        form.reset();
+        form.selectedFiles = [];
     }
     form.querySelectorAll('[data-new-evidence], .evidence-tile--new').forEach((tile) => tile.remove());
     form.selectedFiles = [];
@@ -87,6 +122,10 @@ const submitEvidenceAsync = async (form) => {
     if (payload.hasil && !payload.hasil.evidence_url) {
         form.closest('.hasil-card')?.querySelectorAll('.evidence-preview-wrap, .hasil-evidence-link').forEach((element) => element.remove());
     }
+    if (form.querySelector('[name="remove_evidence"]')) {
+        form.closest('.hasil-card, .checklist-item')?.querySelectorAll('.evidence-preview-wrap, .hasil-evidence-link').forEach((element) => element.remove());
+        form.querySelector('[name="remove_evidence"]')?.remove();
+    }
     showAsyncToast(payload.message);
     form.dataset.submitting = 'false';
     if (submitButton) submitButton.disabled = false;
@@ -96,14 +135,46 @@ const submitFormAsync = async (form) => {
     const response = await fetch(form.action, {
         method: form.method || 'POST',
         body: new FormData(form),
-        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-TOKEN': form.querySelector('input[name="_token"]')?.value || '',
+        },
     });
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.message || 'Penyimpanan gagal.');
+    const payload = await jsonResponse(response, 'Penyimpanan gagal.');
     showAsyncToast(payload.message);
 };
 
 const evidencePreviewAndSubmit = () => {
+    document.querySelectorAll('[data-open-hasil-add]').forEach((button) => {
+        if (button.dataset.bound === 'true') return;
+        button.dataset.bound = 'true';
+        button.addEventListener('click', () => {
+            const container = button.closest('[data-hasil-add]');
+            const form = container?.querySelector('form[data-hasil-list]');
+            if (!container || !form) return;
+            container.classList.add('is-open');
+            form.reset();
+            form.selectedFiles = [];
+            form.querySelectorAll('[data-new-evidence], .evidence-tile--new').forEach((tile) => tile.remove());
+            window.setTimeout(() => form.querySelector('textarea[name="content"]')?.focus(), 0);
+        });
+    });
+
+    document.querySelectorAll('[data-cancel-hasil-add]').forEach((button) => {
+        if (button.dataset.bound === 'true') return;
+        button.dataset.bound = 'true';
+        button.addEventListener('click', () => {
+            const container = button.closest('[data-hasil-add]');
+            const form = container?.querySelector('form[data-hasil-list]');
+            if (!container || !form) return;
+            form.reset();
+            form.selectedFiles = [];
+            form.querySelectorAll('[data-new-evidence], .evidence-tile--new').forEach((tile) => tile.remove());
+            container.classList.remove('is-open');
+        });
+    });
+
     document.querySelectorAll('form[data-async-evidence-form]').forEach((form) => {
         const gallery = form.querySelector('[data-evidence-gallery]');
         const legacyTiles = form.querySelectorAll('.hasil-actions > .evidence-preview-wrap');
@@ -194,14 +265,52 @@ const evidencePreviewAndSubmit = () => {
         button.dataset.bound = 'true';
         button.addEventListener('click', async () => {
             if (!window.confirm('Hapus bukti ini?')) return;
-            const response = await fetch(button.dataset.deleteEvidence, {
-                method: 'DELETE',
-                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-            });
-            const payload = await response.json();
-            if (!response.ok) throw new Error(payload.message || 'Bukti gagal dihapus.');
-            button.closest('.evidence-preview-wrap')?.remove();
-            showAsyncToast(payload.message);
+            try {
+                const response = await fetch(button.dataset.deleteEvidence, {
+                    method: 'DELETE',
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const payload = await response.json();
+                if (!response.ok) throw new Error(payload.message || 'Bukti gagal dihapus.');
+                button.closest('.evidence-preview-wrap')?.remove();
+                showAsyncToast(payload.message || 'Bukti audit berhasil dihapus.');
+            } catch (error) {
+                showAsyncToast(error.message, true);
+            }
+        });
+    });
+
+    document.querySelectorAll('[data-focus-hasil]').forEach((button) => {
+        if (button.dataset.bound === 'true') return;
+        button.dataset.bound = 'true';
+        button.addEventListener('click', () => button.closest('[data-hasil-card]')?.querySelector('textarea[name="content"]')?.focus());
+    });
+
+    document.querySelectorAll('[data-delete-hasil]').forEach((button) => {
+        if (button.dataset.bound === 'true') return;
+        button.dataset.bound = 'true';
+        button.addEventListener('click', async () => {
+            const card = button.closest('[data-hasil-card]');
+            const form = card?.querySelector('[data-delete-hasil-form]');
+            if (!card || !form || !window.confirm('Hapus hasil audit ini?')) return;
+            try {
+                const response = await fetch(form.action, {
+                    method: 'DELETE',
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const payload = await response.json();
+                if (!response.ok) throw new Error(payload.message || 'Hasil audit gagal dihapus.');
+                const block = card.closest('.hasil-block');
+                card.remove();
+                const count = block?.querySelector('[data-hasil-count]');
+                const list = block?.querySelector('.hasil-list');
+                const total = list?.querySelectorAll('.hasil-card').length || 0;
+                if (count) count.textContent = `${total} hasil`;
+                if (total === 0 && list) list.insertAdjacentHTML('afterbegin', '<p class="hasil-empty">Belum ada hasil audit.</p>');
+                showAsyncToast(payload.message || 'Hasil audit berhasil dihapus.');
+            } catch (error) {
+                showAsyncToast(error.message, true);
+            }
         });
     });
 };
@@ -231,5 +340,5 @@ document.querySelectorAll('[data-app-toast]').forEach((toast) => {
     };
 
     toast.querySelector('[data-toast-dismiss]')?.addEventListener('click', dismiss);
-    dismissTimeout = window.setTimeout(dismiss, Number(toast.dataset.toastDuration) || 10000);
+    dismissTimeout = window.setTimeout(dismiss, Number(toast.dataset.toastDuration) || 2500);
 });

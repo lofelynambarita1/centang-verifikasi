@@ -25,6 +25,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -541,8 +542,8 @@ class AuditController extends Controller
         $audit = $auditItem->audit()->with('company')->firstOrFail();
         $uploadedEvidence = $request->file('evidence', []);
         $evidenceFiles = is_array($uploadedEvidence)
-            ? array_values(array_filter($uploadedEvidence))
-            : ($uploadedEvidence !== null ? [$uploadedEvidence] : []);
+            ? array_values(array_filter($uploadedEvidence, fn (mixed $file): bool => $file instanceof UploadedFile && $file->isValid()))
+            : ($uploadedEvidence instanceof UploadedFile && $uploadedEvidence->isValid() ? [$uploadedEvidence] : []);
 
         $hasil = $auditItem->hasils()->create([
             'content' => $validated['content'] ?? null,
@@ -565,6 +566,8 @@ class AuditController extends Controller
                 'hasil' => [
                     'id' => $hasil->id,
                     'content' => $hasil->content,
+                    'update_url' => route('audit-hasils.update', $hasil),
+                    'delete_url' => route('audit-hasils.destroy', $hasil),
                     'evidence_url' => $hasil->evidence_path
                         ? route('audit-hasils.evidence', $hasil)
                         : null,
@@ -601,7 +604,9 @@ class AuditController extends Controller
             $files = $request->file('evidence');
             $files = is_array($files) ? $files : [$files];
             foreach ($files as $file) {
-                $auditHasil->evidences()->create(['path' => $file->store('audit-evidence', 'local')]);
+                if ($file instanceof UploadedFile && $file->isValid()) {
+                    $auditHasil->evidences()->create(['path' => $file->store('audit-evidence', 'local')]);
+                }
             }
         }
 
@@ -614,6 +619,8 @@ class AuditController extends Controller
                 'hasil' => [
                     'id' => $auditHasil->id,
                     'content' => $auditHasil->content,
+                    'update_url' => route('audit-hasils.update', $auditHasil),
+                    'delete_url' => route('audit-hasils.destroy', $auditHasil),
                     'evidence_url' => $auditHasil->evidence_path
                         ? route('audit-hasils.evidence', $auditHasil)
                         : null,
@@ -657,7 +664,7 @@ class AuditController extends Controller
     {
         return $request->validate([
             'content' => ['nullable', 'string', 'max:5000', 'required_without:evidence'],
-            'evidence' => ['nullable', 'required_without:content'],
+            'evidence' => ['nullable', 'array', 'required_without:content'],
             'evidence.*' => ['file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
         ]);
     }

@@ -1217,10 +1217,10 @@ img, svg { vertical-align: middle; }
 .toast-stack {
     position: fixed;
     z-index: 2000;
-    top: 18px;
     right: 20px;
+    bottom: 20px;
     display: grid;
-    width: min(410px, calc(100vw - 40px));
+    width: min(360px, calc(100vw - 40px));
     gap: 10px;
     pointer-events: none;
 }
@@ -1258,7 +1258,7 @@ img, svg { vertical-align: middle; }
 .app-toast--overdue .app-toast__icon { background: #fff0ee; color: #c33f36; }
 .app-toast__body { display: grid; min-width: 0; gap: 4px; }
 .app-toast__body > strong { color: var(--text); font-size: 13px; line-height: 1.4; }
-.app-toast__body p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.app-toast__body p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: normal; word-break: normal; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .app-toast__eyebrow { color: #936c18; font-size: 9px; font-weight: 800; letter-spacing: .1em; }
 .app-toast--overdue .app-toast__eyebrow { color: #bd4038; }
 .app-toast__detail { color: var(--muted); font-size: 11px; font-weight: 700; line-height: 1.5; }
@@ -1286,7 +1286,7 @@ img, svg { vertical-align: middle; }
 }
 @media (max-width: 560px) {
     .toast-stack {
-        top: max(10px, env(safe-area-inset-top));
+        bottom: max(12px, env(safe-area-inset-bottom));
         right: 12px;
         left: 12px;
         width: auto;
@@ -2150,6 +2150,12 @@ img, svg { vertical-align: middle; }
 .hasil-list { display: grid; gap: 10px; }
 .hasil-empty { background: #f7f8fb; border: 1px dashed #cfd5e2; border-left: 3px solid #8798c6; border-radius: 8px; padding: 13px 15px; color: var(--muted); font-size: 13.5px; margin: 0 0 10px; line-height: 1.65; }
 .hasil-card { border: 1px solid #e5e8ef; border-radius: 10px; background: #fbfcfe; padding: 14px; }
+.hasil-card { position: relative; }
+.hasil-card__toolbar { display: flex; justify-content: flex-end; gap: 6px; margin: -4px -4px 8px; }
+.hasil-card__action { border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--primary); cursor: pointer; padding: 5px 8px; font-size: 11px; font-weight: 700; }
+.hasil-card__action:hover { border-color: var(--primary); background: #f1f5ff; }
+.hasil-card__action--danger { color: var(--danger); }
+.hasil-card__action--danger:hover { border-color: var(--danger); background: #fff1f0; }
 .hasil-form { flex: 1; min-width: 0; }
 .note-box {
     width: 100%;
@@ -2254,8 +2260,15 @@ img, svg { vertical-align: middle; }
     font-weight: 700;
 }
 .hasil-add summary::-webkit-details-marker { display: none; }
-.hasil-add summary::before { content: '+'; font-size: 15px; line-height: 1; }
+.hasil-add summary::before { content: none; }
 .hasil-add[open] summary::before { content: '−'; }
+.hasil-add__trigger { width: 100%; padding: 10px 14px; border: 2px dashed #cbd5e1; border-radius: 9px; background: transparent; color: #475569; cursor: pointer; font-size: 13.5px; font-weight: 700; transition: border-color .18s ease, color .18s ease, background-color .18s ease; }
+.hasil-add__trigger:hover { border-color: #2563eb; color: #2563eb; background: #f8fafc; }
+.hasil-add .add-form { display: none; }
+.hasil-add.is-open .hasil-add__trigger { display: none; }
+.hasil-add.is-open .add-form { display: block; }
+.hasil-add__actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.hasil-add__cancel { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 700; }
 .hasil-add .add-form { margin-top: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
 
 .pagination-row {

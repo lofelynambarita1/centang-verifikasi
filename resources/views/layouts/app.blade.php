@@ -176,7 +176,7 @@
 
 <div class="toast-stack" aria-label="Notifikasi sistem">
     @if (session('success'))
-        <div class="app-toast app-toast--success" data-app-toast data-toast-duration="8000" role="status">
+        <div class="app-toast app-toast--success" data-app-toast data-toast-duration="2500" role="status">
             <span class="app-toast__icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="m5 12 4 4L19 6"/>
@@ -197,7 +197,7 @@
             class="app-toast {{ $reminder['overdue'] ? 'app-toast--overdue' : 'app-toast--deadline' }}"
             data-app-toast
             data-toast-key="{{ $reminder['key'] }}"
-            data-toast-duration="{{ $reminder['overdue'] ? 14000 : 10000 }}"
+            data-toast-duration="2500"
             role="{{ $reminder['overdue'] ? 'alert' : 'status' }}"
         >
             <span class="app-toast__icon" aria-hidden="true">
