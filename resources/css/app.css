@@ -2156,6 +2156,8 @@ img, svg { vertical-align: middle; }
 .hasil-card__action:hover { border-color: var(--primary); background: #f1f5ff; }
 .hasil-card__action--danger { color: var(--danger); }
 .hasil-card__action--danger:hover { border-color: var(--danger); background: #fff1f0; }
+.hasil-evidence-gallery { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; margin-bottom: 12px; min-height: 0; }
+.hasil-evidence-gallery:empty { display: none; }
 .hasil-form { flex: 1; min-width: 0; }
 .note-box {
     width: 100%;

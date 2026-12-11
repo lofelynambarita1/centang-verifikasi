@@ -407,7 +407,7 @@
                                                         @else
                                                             <span class="hasil-evidence-link">Bukti tidak tersedia</span>
                                                         @endif
-                                                        <div class="evidence-gallery" data-evidence-gallery>
+                                                        <div class="evidence-gallery hasil-evidence-gallery" data-evidence-gallery data-edit-gallery>
                                                             @foreach ($hasil->evidences as $extraEvidence)
                                                                 @php $extraEvidenceUrl = route('audit-hasils.evidence', $hasil).'?file='.$extraEvidence->id; @endphp
                                                                 <div class="evidence-preview-wrap">

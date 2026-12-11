@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <title>{{ $audit->reportTitle() }} | {{ $audit->company->name }}</title>
+    <title>{{ $audit->reportTitle() }} | {{ $audit->company?->name ?? '-' }}</title>
     <style>
         @page {
             size: letter portrait;
@@ -95,14 +95,14 @@
     @endif
 
     <h1 class="title">{{ $audit->reportTitle() }}</h1>
-    <div class="auditee">({{ strtoupper($audit->company->name) }})</div>
+    <div class="auditee">({{ strtoupper($audit->company?->name ?? '-') }})</div>
 
     <div class="facts-wrapper">
         <table class="facts">
-            <tr><td class="k">Nama Perusahaan</td><td class="s">:</td><td>{{ $audit->company->name ?: '-' }}</td></tr>
-            <tr><td class="k">Alamat Perusahaan</td><td class="s">:</td><td>{{ $audit->company->address ?: '-' }}</td></tr>
+            <tr><td class="k">Nama Perusahaan</td><td class="s">:</td><td>{{ $audit->company?->name ?? '-' }}</td></tr>
+            <tr><td class="k">Alamat Perusahaan</td><td class="s">:</td><td>{{ $audit->company?->address ?? '-' }}</td></tr>
             @unless ($audit->isHilir())
-                <tr><td class="k">Luasan Lahan</td><td class="s">:</td><td>{{ $audit->company->land_area !== null ? number_format((float) $audit->company->land_area, 2, ',', '.') . ' Ha' : '-' }}</td></tr>
+                <tr><td class="k">Luasan Lahan</td><td class="s">:</td><td>{{ $audit->company?->land_area !== null ? number_format((float) $audit->company->land_area, 2, ',', '.') . ' Ha' : '-' }}</td></tr>
             @endunless
             <tr>
                 <td class="k">Auditor</td><td class="s">:</td>
@@ -232,22 +232,21 @@
                                 <strong><u>Hasil Audit:</u></strong>
                                 @forelse ($item->hasils as $hasil)
                                     @php
-                                        $hasilEvidencePaths = $evidenceImages['hasil-'.$hasil->id] ?? [];
-                                        $hasilEvidencePaths = is_string($hasilEvidencePaths) ? [$hasilEvidencePaths] : $hasilEvidencePaths;
+                                        $hasilEvidencePaths = collect($evidenceImages['hasil-'.$hasil->id] ?? [])
+                                            ->filter(fn ($path): bool => is_string($path) && $path !== '')
+                                            ->unique()
+                                            ->values();
                                     @endphp
                                     <div style="display:block; page-break-inside:avoid; margin-bottom:10px;">
                                         <div style="display:block; margin-bottom:4px;">{{ $hasil->content ?: '(tanpa keterangan)' }}</div>
-                                        @if ($hasil->evidence_path || $hasil->evidences->isNotEmpty())
-                                            <div style="display:block; margin-top:4px; margin-bottom:10px;">
+                                        @if ($hasilEvidencePaths->isNotEmpty())
+                                            <div style="display:block; margin-top:6px; margin-bottom:8px; line-height:0;">
                                                 @foreach ($hasilEvidencePaths as $evidenceImage)
-                                                    @if (is_string($evidenceImage) && file_exists($evidenceImage))
-                                                        <img src="{{ $evidenceImage }}" alt="Bukti audit" style="display:inline-block; width:150px; height:105px; object-fit:cover; border:1px solid #ccc; margin-right:6px; margin-bottom:6px; vertical-align:top;">
+                                                    @if (is_string($evidenceImage) && file_exists($evidenceImage) && is_file($evidenceImage))
+                                                        <img src="{{ $evidenceImage }}" alt="Bukti audit" style="display:inline-block; width:115px; height:85px; object-fit:cover; border:1px solid #cbd5e1; margin-right:6px; margin-bottom:6px; vertical-align:top;">
                                                     @endif
                                                 @endforeach
                                             </div>
-                                            @if ($hasilEvidencePaths === [] && $hasil->evidence_path && ! in_array(strtolower(pathinfo($hasil->evidence_path, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'gif', 'webp'], true))
-                                                <div>Bukti: {{ basename($hasil->evidence_path) }}</div>
-                                            @endif
                                         @endif
                                     </div>
                                 @empty
@@ -260,7 +259,7 @@
                                     @endphp
                                     <div style="display:block; margin-top:6px; margin-bottom:10px; line-height:0;">
                                         @foreach ($itemEvidencePaths as $itemEvidenceImage)
-                                            @if (file_exists($itemEvidenceImage))
+                                            @if (is_string($itemEvidenceImage) && file_exists($itemEvidenceImage) && is_file($itemEvidenceImage))
                                                 <img src="{{ $itemEvidenceImage }}" alt="Bukti audit" style="width:150px; height:105px; object-fit:cover; border:1px solid #ccc; margin-right:6px; margin-bottom:6px; vertical-align:top;">
                                             @endif
                                         @endforeach

@@ -804,7 +804,10 @@ class AuditController extends Controller
         }
 
         foreach ($evidenceImages as $key => $paths) {
-            $evidenceImages[$key] = array_values(array_unique($paths));
+            $evidenceImages[$key] = array_values(array_unique(array_filter(
+                $paths,
+                static fn ($path): bool => is_string($path) && $path !== ''
+            )));
         }
 
         $principles = $isIspoChecklist
@@ -900,7 +903,55 @@ class AuditController extends Controller
             return null;
         }
 
-        return $storage->path($evidencePath);
+        $path = $storage->path($evidencePath);
+        if (! is_file($path) || ! is_readable($path)) {
+            return null;
+        }
+
+        $dimensions = @getimagesize($path);
+        if ($dimensions === false) {
+            return null;
+        }
+
+        $size = filesize($path);
+        if ($size !== false && $size <= 800 * 1024 && $dimensions[0] <= 1400 && $dimensions[1] <= 1400) {
+            return $path;
+        }
+
+        $source = match ($storage->mimeType($evidencePath)) {
+            'image/jpeg' => @imagecreatefromjpeg($path),
+            'image/png' => @imagecreatefrompng($path),
+            'image/gif' => @imagecreatefromgif($path),
+            default => false,
+        };
+
+        if ($source === false) {
+            return null;
+        }
+
+        $maxDimension = 1400;
+        $scale = min(1, $maxDimension / max($dimensions[0], $dimensions[1]));
+        $width = max(1, (int) round($dimensions[0] * $scale));
+        $height = max(1, (int) round($dimensions[1] * $scale));
+        $resized = imagecreatetruecolor($width, $height);
+        $white = imagecolorallocate($resized, 255, 255, 255);
+        imagefill($resized, 0, 0, $white);
+        imagecopyresampled($resized, $source, 0, 0, 0, 0, $width, $height, $dimensions[0], $dimensions[1]);
+
+        $cacheDirectory = storage_path('framework/cache/pdf-evidence');
+        if (! is_dir($cacheDirectory)) {
+            mkdir($cacheDirectory, 0755, true);
+        }
+
+        $cachedPath = $cacheDirectory.'/'.sha1($path.'|'.($size ?: 0).'|'.filemtime($path)).'.jpg';
+        if (! is_file($cachedPath)) {
+            imagejpeg($resized, $cachedPath, 78);
+        }
+
+        imagedestroy($resized);
+        imagedestroy($source);
+
+        return is_file($cachedPath) ? $cachedPath : null;
     }
 
     /**
@@ -938,7 +989,7 @@ class AuditController extends Controller
         }
 
         foreach (['local', 'audit_evidence_legacy', 'public'] as $disk) {
-            if (Storage::disk($disk)->exists($evidencePath)) {
+            if (Storage::disk($disk)->exists($evidencePath) && is_file(Storage::disk($disk)->path($evidencePath))) {
                 return $disk;
             }
         }

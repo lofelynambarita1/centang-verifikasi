@@ -176,9 +176,25 @@ const evidencePreviewAndSubmit = () => {
     });
 
     document.querySelectorAll('form[data-async-evidence-form]').forEach((form) => {
-        const gallery = form.querySelector('[data-evidence-gallery]');
-        const legacyTiles = form.querySelectorAll('.hasil-actions > .evidence-preview-wrap');
-        legacyTiles.forEach((tile) => gallery?.prepend(tile));
+        const textarea = form.querySelector('textarea[name="content"]');
+        let gallery = form.querySelector('[data-edit-gallery]') || form.querySelector('[data-evidence-gallery]');
+        if (!gallery) {
+            gallery = document.createElement('div');
+            gallery.className = 'evidence-gallery hasil-evidence-gallery';
+            gallery.dataset.evidenceGallery = 'true';
+        }
+        gallery.classList.add('hasil-evidence-gallery');
+        gallery.dataset.editGallery = 'true';
+        if (textarea && gallery.previousElementSibling !== textarea) {
+            textarea.insertAdjacentElement('afterend', gallery);
+        }
+
+        form.querySelectorAll('.hasil-actions > .evidence-preview-wrap').forEach((tile) => gallery.prepend(tile));
+        form.querySelectorAll('[data-evidence-gallery]').forEach((otherGallery) => {
+            if (otherGallery === gallery) return;
+            while (otherGallery.firstElementChild) gallery.append(otherGallery.firstElementChild);
+            otherGallery.remove();
+        });
     });
 
     document.querySelectorAll('input[type="file"][name^="evidence"]').forEach((input) => {
@@ -196,12 +212,13 @@ const evidencePreviewAndSubmit = () => {
             if (files.length === 0 || !currentForm) {
                 return;
             }
-            let gallery = currentForm.querySelector('[data-evidence-gallery]');
+            let gallery = currentForm.querySelector('[data-edit-gallery]') || currentForm.querySelector('[data-evidence-gallery]');
             if (!gallery) {
                 gallery = document.createElement('div');
-                gallery.className = 'evidence-gallery';
+                gallery.className = 'evidence-gallery hasil-evidence-gallery';
                 gallery.dataset.evidenceGallery = 'true';
-                currentForm.querySelector('.hasil-actions')?.before(gallery);
+                gallery.dataset.editGallery = 'true';
+                currentForm.querySelector('textarea[name="content"]')?.insertAdjacentElement('afterend', gallery);
             }
             files.forEach((selectedFile) => {
                 if (!selectedFile.type.startsWith('image/')) return;

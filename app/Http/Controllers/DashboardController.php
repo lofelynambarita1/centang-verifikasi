@@ -87,7 +87,7 @@ class DashboardController extends Controller
         $totalItems = $items->count();
         $verifiedItems = $items->whereIn('status', ['compliant', 'non_compliant', 'not_applicable'])->count();
         $metItems = $items->where('status', 'compliant')->count();
-        $notMetItems = AuditItem::query()->where('status', 'non_compliant')->count();
+        $notMetItems = $items->where('status', 'non_compliant')->count();
         $notApplicableItems = $items->where('status', 'not_applicable')->count();
         $pendingItems = $items->where('status', 'pending')->count();
         $statusCompanies = collect([
