@@ -9,7 +9,8 @@
 <body class="auth-page">
 <main class="auth-card">
     <img class="auth-logo" src="{{ asset('images/logogis.jpeg') }}" alt="Logo GIS">
-    <h1>Masuk ke ruang audit</h1>
+    <h1>Masuk ke Ruang Audit</h1>
+    <p class="auth-intro">Masuk untuk melanjutkan proses verifikasi audit ISPO.</p>
     @if (session('success'))
         <div class="auth-success" role="status">{{ session('success') }}</div>
     @endif
