@@ -26,8 +26,8 @@ return new class extends Migration
 
         DB::table('certification_processes')->whereNull('audit_id')->delete();
         Schema::table('certification_processes', function (Blueprint $table): void {
-            $table->dropUnique('certification_processes_company_id_category_unique');
             $table->dropForeign(['company_id']);
+            $table->dropUnique('certification_processes_company_id_category_unique');
             $table->dropColumn('company_id');
             $table->foreign('audit_id')->references('id')->on('audits')->cascadeOnDelete();
             $table->unique(['audit_id', 'category']);
@@ -41,8 +41,8 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('certification_processes', function (Blueprint $table): void {
-            $table->dropUnique('certification_processes_audit_id_category_unique');
             $table->dropForeign(['audit_id']);
+            $table->dropUnique('certification_processes_audit_id_category_unique');
             $table->dropIndex(['audit_id']);
             $table->foreignId('company_id')->nullable();
         });
