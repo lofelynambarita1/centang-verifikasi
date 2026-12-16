@@ -29,7 +29,22 @@
                     <p>{{ $audit->start_date?->translatedFormat('d M Y') ?: 'Tanggal belum ditentukan' }} · {{ $audit->status === 'completed' ? 'Selesai' : 'Berjalan' }}</p>
                     <div class="certification-company-card__footer">
                         <span>{{ $completedStages }} dari 5 bagian terisi</span>
-                        <a class="btn btn--outline btn--sm" href="{{ route('certification-process.show', [$category->value, $audit]) }}">Kelola proses</a>
+                        <div>
+                            <a class="btn btn--outline btn--sm" href="{{ route('certification-process.show', [$category->value, $audit]) }}">Kelola proses</a>
+                            @if (auth()->user()->isAdmin())
+                                <details class="project-delete">
+                                    <summary class="btn btn--danger btn--sm">Hapus proyek</summary>
+                                    <form method="POST" action="{{ route('audits.destroy', $audit) }}" class="project-delete__form">
+                                        @csrf
+                                        @method('DELETE')
+                                        <p>Ketik ulang judul proyek untuk mengonfirmasi penghapusan:</p>
+                                        <strong>{{ $audit->title }}</strong>
+                                        <input name="title_confirmation" type="text" required autocomplete="off" placeholder="Ketik judul proyek persis seperti di atas">
+                                        <button class="btn btn--danger btn--sm" type="submit">Konfirmasi hapus</button>
+                                    </form>
+                                </details>
+                            @endif
+                        </div>
                     </div>
                 </article>
             @endforeach

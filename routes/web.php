@@ -44,6 +44,7 @@ Route::middleware('auth')->group(function (): void {
     Route::middleware('role:admin')->group(function (): void {
         Route::get('audits/create', [AuditController::class, 'create'])->name('audits.create');
         Route::post('audits', [AuditController::class, 'store'])->name('audits.store');
+        Route::delete('audits/{audit}', [AuditController::class, 'destroy'])->name('audits.destroy');
     });
     Route::middleware('role:admin,auditor')->group(function (): void {
         Route::get('audits/{audit}', [AuditController::class, 'show'])->name('audits.show');

@@ -736,6 +736,12 @@ img, svg { vertical-align: middle; }
 .certification-company-card > p { min-height: 20px; margin: -7px 0 0; color: var(--muted); font-size: 12px; }
 .certification-company-card__footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; padding-top: 13px; border-top: 1px solid var(--border); }
 .certification-company-card__footer > span { color: var(--muted); font-size: 11px; font-weight: 700; }
+.certification-company-card__footer > div { display: flex; align-items: center; gap: 8px; }
+.project-delete { position: relative; }
+.project-delete__form { position: absolute; z-index: 5; right: 0; top: calc(100% + 8px); display: grid; gap: 8px; width: min(340px, 80vw); padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 12px 30px rgb(28 36 64 / 14%); }
+.project-delete__form p { margin: 0; color: var(--muted); font-size: 12px; }
+.project-delete__form strong { overflow-wrap: anywhere; font-size: 12px; }
+.project-delete__form input { width: 100%; }
 .certification-empty { grid-column: 1 / -1; padding: 32px 20px; border: 1px dashed var(--border-strong); border-radius: 12px; background: rgba(255,255,255,.72); text-align: center; }
 .certification-empty strong { color: var(--text); font-size: 15px; }
 .certification-empty p { margin: 6px auto 0; color: var(--muted); font-size: 13px; }

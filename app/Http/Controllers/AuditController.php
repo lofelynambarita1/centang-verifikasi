@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use PhpOffice\PhpWord\IOFactory;
 use PhpOffice\PhpWord\PhpWord;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -122,6 +123,46 @@ class AuditController extends Controller
 
         return redirect()->route('audits.assignments.edit', $audit)
             ->with('success', "Proyek audit untuk {$company->name} berhasil dibuat. Silakan atur penugasan prinsip untuk tim auditor.");
+    }
+
+    public function destroy(Request $request, Audit $audit): RedirectResponse
+    {
+        abort_unless($request->user()?->isAdmin(), 403);
+
+        $request->validate([
+            'title_confirmation' => ['required', 'string', Rule::in([$audit->title])],
+        ], [
+            'title_confirmation.in' => 'Judul proyek tidak cocok. Penghapusan dibatalkan.',
+        ]);
+
+        $paths = collect([$audit->file_sertifikat])
+            ->merge($audit->certificationProcess()->pluck('summary_document_path'))
+            ->merge($audit->certificationProcess()->pluck('audit_correction_document_path'))
+            ->merge($audit->certificationProcess()->pluck('certificate_document_path'))
+            ->filter()
+            ->values()
+            ->all();
+
+        $audit->items()->with(['hasils.evidences'])->get()->each(function (AuditItem $item) use (&$paths): void {
+            if ($item->evidence_path) {
+                $paths[] = $item->evidence_path;
+            }
+
+            foreach ($item->hasils as $hasil) {
+                if ($hasil->evidence_path) {
+                    $paths[] = $hasil->evidence_path;
+                }
+
+                foreach ($hasil->evidences as $evidence) {
+                    $paths[] = $evidence->path;
+                }
+            }
+        });
+
+        DB::transaction(fn (): ?bool => $audit->delete());
+        Storage::disk('local')->delete(array_values(array_unique($paths)));
+
+        return back()->with('success', 'Proyek audit berhasil dihapus.');
     }
 
     public function assignmentsIndex(): View
