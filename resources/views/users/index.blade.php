@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
 @section('title', 'Pengguna & Role | Verifikasi Audit ISPO')
+@section('page-class', 'users-index-page')
 @section('eyebrow', 'AKSES TIM')
 @section('heading', 'Pengguna & role')
 
@@ -9,7 +10,7 @@
 @endsection
 
 @section('content')
-    <section class="panel panel--pad">
+    <section class="panel panel--pad user-list-panel">
         <div class="table-wrap">
             <table class="table user-table">
                 <thead><tr><th>Pengguna</th><th>Role</th><th>Email</th><th>Aksi</th></tr></thead>

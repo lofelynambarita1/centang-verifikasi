@@ -45,9 +45,38 @@ body {
 button, input, select, textarea { font: inherit; }
 button, a, select { cursor: pointer; }
 a { color: var(--primary); text-decoration: none; }
-.back-button { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; color: #334155; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); font-size: 13px; font-weight: 600; transition: background .15s ease, border-color .15s ease, color .15s ease, transform .15s ease; }
-.back-button svg { width: 17px; height: 17px; flex: 0 0 17px; }
-.back-button:hover { border-color: #cbd5e1; background: #f8fafc; color: #1e293b; transform: translateX(-1px); }
+.back-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 42px;
+    padding: 6px 15px 6px 8px;
+    border: 1px solid #d8e1f4;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #fff 0%, #f7f9ff 100%);
+    color: #314c9a;
+    box-shadow: 0 3px 10px rgba(41, 52, 108, .08);
+    font-size: 13.5px;
+    font-weight: 700;
+    transition: background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.back-button svg {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    padding: 5px;
+    border-radius: 8px;
+    background: #eaf0ff;
+    transition: transform .15s ease, background .15s ease;
+}
+.back-button:hover {
+    border-color: #aebfe8;
+    background: #f1f5ff;
+    color: #263d82;
+    box-shadow: 0 6px 14px rgba(41, 52, 108, .12);
+    transform: translateY(-1px);
+}
+.back-button:hover svg { background: #dce6ff; transform: translateX(-2px); }
 :focus-visible { outline: 3px solid rgba(49, 76, 154, .35); outline-offset: 2px; border-radius: 6px; }
 img, svg { vertical-align: middle; }
 
@@ -888,6 +917,16 @@ img, svg { vertical-align: middle; }
 }
 .user-table .cell-actions form { display: flex; margin: 0; }
 .user-table .cell-actions .btn { min-height: 36px; padding-right: 12px; padding-left: 12px; }
+.users-index-page .app-topbar { margin: 14px 20px 0; padding: 14px 24px 16px; }
+.users-index-page .app-topbar h1 { font-size: clamp(1.9rem, 2.6vw, 2.8rem); }
+.users-index-page .app-content { padding-top: 18px; padding-bottom: 48px; }
+.user-list-panel { padding: 14px 18px; }
+.user-list-panel .user-table th { padding: 9px 12px; }
+.user-list-panel .user-table td { padding: 10px 12px; font-size: 13.5px; }
+.user-list-panel .user-table .cell-actions { flex-wrap: nowrap; gap: 6px; }
+.user-list-panel .user-table .cell-actions .btn { min-height: 32px; padding-right: 10px; padding-left: 10px; font-size: 12px; }
+.user-list-panel .role-badge { padding: 5px 9px; font-size: 11px; }
+.user-list-panel .cell-meta { margin-top: 3px; font-size: 11.5px; }
 .assignment-member-card { display: grid; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
 .assignment-member-card--lead { border-color: #ccd8f1; background: linear-gradient(145deg, #fff 0%, #f5f8ff 100%); }
 .assignment-member-card__deadline input { width: 100%; min-width: 0; }
@@ -1702,8 +1741,11 @@ img, svg { vertical-align: middle; }
 .auth-card h1 {
     margin: 0;
     color: var(--text);
-    font-size: clamp(2rem, 2.5vw, 2.2rem);
-    letter-spacing: -.05em;
+    font-family: 'Instrument Sans', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    font-size: clamp(1.8rem, 5vw, 2.1rem);
+    font-weight: 600;
+    letter-spacing: -.03em;
+    line-height: 1.2;
     text-align: center;
 }
 .auth-intro {
@@ -2490,6 +2532,9 @@ img, svg { vertical-align: middle; }
     .app-nav__link span { display: none; }
     .app-nav__link { padding: 11px; }
     .app-topbar { flex-direction: column; align-items: flex-start; gap: 12px; padding: 14px 18px; }
+    .users-index-page .app-topbar { margin: 14px 14px 0; padding: 14px 18px; }
+    .users-index-page .app-topbar h1 { font-size: 22px; }
+    .users-index-page .app-content { padding: 18px 14px 40px; }
     .app-topbar__controls { width: 100%; flex-wrap: nowrap; justify-content: space-between; gap: 10px; }
     .app-topbar__controls > .app-topbar__actions { min-width: 0; flex: 1 1 0; justify-content: flex-start; }
     .app-topbar__actions .btn { min-width: 0; flex: 1 1 auto; padding-right: 10px; padding-left: 10px; font-size: 13px; }
