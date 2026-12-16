@@ -157,6 +157,9 @@
                         <div class="assignment-card__secondary-actions">
                             <a class="btn btn--ghost btn--sm" href="{{ route('audits.show', $audit) }}">Buka Checklist</a>
                             <a class="btn btn--ghost btn--sm" href="{{ route('audits.pdf', $audit) }}" target="_blank" rel="noopener noreferrer">Laporan</a>
+                            @if (auth()->user()?->isAdmin())
+                                <button class="btn btn--danger btn--sm" type="button" data-open-delete-modal data-delete-url="{{ route('audits.destroy', $audit) }}" data-project-title="{{ $audit->title }}">Hapus proyek</button>
+                            @endif
                         </div>
                     </footer>
                 </article>
@@ -179,6 +182,32 @@
             @endif
         </section>
     </div>
+
+    @if (auth()->user()?->isAdmin())
+        <div class="project-delete-modal" data-delete-modal hidden>
+            <div class="project-delete-modal__backdrop" data-close-delete-modal></div>
+            <section class="project-delete-modal__card" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+                <div class="project-delete-modal__header">
+                    <div>
+                        <span class="project-delete-modal__eyebrow">Konfirmasi penghapusan</span>
+                        <h2 id="delete-modal-title">Hapus proyek audit?</h2>
+                    </div>
+                    <button class="project-delete-modal__close" type="button" aria-label="Tutup" data-close-delete-modal>×</button>
+                </div>
+                <p class="project-delete-modal__warning">Tindakan ini akan menghapus seluruh data checklist dan bukti audit secara permanen. Ketik ulang judul proyek di bawah untuk mengonfirmasi:</p>
+                <div class="project-delete-modal__title" data-delete-title></div>
+                <form method="POST" data-delete-form>
+                    @csrf
+                    @method('DELETE')
+                    <input name="title_confirmation" type="text" required autocomplete="off" placeholder="Ketik judul proyek di atas" data-delete-input>
+                    <div class="project-delete-modal__actions">
+                        <button class="btn btn--ghost" type="button" data-close-delete-modal>Batal</button>
+                        <button class="btn btn--danger" type="submit" disabled data-delete-submit>Konfirmasi hapus</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    @endif
 @endsection
 
 @push('scripts')
@@ -217,5 +246,43 @@
             input.focus();
         });
     });
+
+    const deleteModal = document.querySelector('[data-delete-modal]');
+    if (deleteModal) {
+        const deleteForm = deleteModal.querySelector('[data-delete-form]');
+        const deleteTitle = deleteModal.querySelector('[data-delete-title]');
+        const deleteInput = deleteModal.querySelector('[data-delete-input]');
+        const deleteSubmit = deleteModal.querySelector('[data-delete-submit]');
+
+        const closeDeleteModal = function () {
+            deleteModal.hidden = true;
+            deleteInput.value = '';
+            deleteSubmit.disabled = true;
+            document.body.classList.remove('modal-open');
+        };
+
+        document.querySelectorAll('[data-open-delete-modal]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                const title = button.dataset.projectTitle || '';
+                deleteForm.action = button.dataset.deleteUrl;
+                deleteTitle.textContent = title;
+                deleteInput.value = '';
+                deleteSubmit.disabled = true;
+                deleteModal.hidden = false;
+                document.body.classList.add('modal-open');
+                window.setTimeout(function () { deleteInput.focus(); }, 50);
+            });
+        });
+
+        deleteInput.addEventListener('input', function () {
+            deleteSubmit.disabled = deleteInput.value !== deleteTitle.textContent;
+        });
+        deleteModal.querySelectorAll('[data-close-delete-modal]').forEach(function (button) {
+            button.addEventListener('click', closeDeleteModal);
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && !deleteModal.hidden) closeDeleteModal();
+        });
+    }
 </script>
 @endpush

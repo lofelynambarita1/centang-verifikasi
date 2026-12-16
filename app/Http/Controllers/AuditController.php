@@ -162,7 +162,8 @@ class AuditController extends Controller
         DB::transaction(fn (): ?bool => $audit->delete());
         Storage::disk('local')->delete(array_values(array_unique($paths)));
 
-        return back()->with('success', 'Proyek audit berhasil dihapus.');
+        return redirect()->route('audits.assignments.index')
+            ->with('success', 'Proyek audit berhasil dihapus.');
     }
 
     public function assignmentsIndex(): View

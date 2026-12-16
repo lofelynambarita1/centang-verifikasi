@@ -38,13 +38,14 @@ Route::middleware('auth')->group(function (): void {
         ->name('certification-process.documents.download');
     Route::get('audits/assignments', [AuditController::class, 'assignmentsIndex'])
         ->name('audits.assignments.index');
+    Route::redirect('audits', 'audits/assignments');
     Route::get('audits/{audit}/assignments', [AuditController::class, 'assignmentsEdit'])
         ->name('audits.assignments.edit');
 
     Route::middleware('role:admin')->group(function (): void {
         Route::get('audits/create', [AuditController::class, 'create'])->name('audits.create');
         Route::post('audits', [AuditController::class, 'store'])->name('audits.store');
-        Route::delete('audits/{audit}', [AuditController::class, 'destroy'])->name('audits.destroy');
+        Route::match(['post', 'delete'], 'audits/{audit}', [AuditController::class, 'destroy'])->name('audits.destroy');
     });
     Route::middleware('role:admin,auditor')->group(function (): void {
         Route::get('audits/{audit}', [AuditController::class, 'show'])->name('audits.show');
